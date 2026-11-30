@@ -57,7 +57,7 @@ function adminDb() {
     console.error('[exam] Firebase Admin belum siap:', error);
     throw new ExamApiError(
       503,
-      'Server ujian belum terhubung ke database. Guru/admin perlu mengisi FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY, dan FIREBASE_PROJECT_ID di environment server.'
+      'Server ujian belum terhubung ke database. Guru/admin perlu mengisi FIREBASE_SERVICE_ACCOUNT_JSON (isi file JSON service account utuh) atau FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY + FIREBASE_PROJECT_ID di environment server.'
     );
   }
 }

@@ -17,6 +17,9 @@ const APPLET_FIRESTORE_DATABASE_ID = 'ai-studio-awanglongquiz-f33d6589-aeca-410f
  * - FIREBASE_PROJECT_ID
  * - FIREBASE_CLIENT_EMAIL
  * - FIREBASE_PRIVATE_KEY  (isi private_key dengan "\n" ditulis sebagai \n)
+ * - FIREBASE_SERVICE_ACCOUNT_JSON  (alternatif: tempel isi file JSON service
+ *   account utuh sebagai satu nilai; private key di dalamnya sudah berisi baris
+ *   baru sungguhan sehingga tidak ada lagi masalah escaping \n)
  * - FIREBASE_DATABASE_ID  (opsional; bila kosong dipakai firestoreDatabaseId dari
  *   firebase-applet-config.json, database yang sama dengan yang dibaca klien)
  *
@@ -30,8 +33,59 @@ function usingEmulator(): boolean {
   return Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 }
 
+interface ServiceAccountJson {
+  project_id?: string;
+  client_email?: string;
+  private_key?: string;
+}
+
+interface ServiceAccountCredentials {
+  projectId?: string;
+  clientEmail: string;
+  privateKey: string;
+}
+
+/**
+ * Private key dari env bisa ditulis dengan "\n" literal; dari JSON service account
+ * sudah berisi baris baru sungguhan. Keduanya dinormalkan ke baris baru asli.
+ */
+function normalizePrivateKey(key?: string): string | undefined {
+  const trimmed = key?.trim();
+  if (!trimmed) return undefined;
+  return trimmed.replace(/\\n/g, '\n');
+}
+
+/**
+ * Kredensial dari satu variabel berisi file JSON service account utuh
+ * (FIREBASE_SERVICE_ACCOUNT_JSON). Dikembalikan null bila variabel kosong atau
+ * tidak bisa dipakai, sehingga pemanggil dapat jatuh ke variabel terpisah.
+ */
+function serviceAccountJsonCredentials(): ServiceAccountCredentials | null {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as ServiceAccountJson;
+    const clientEmail = parsed.client_email?.trim();
+    const privateKey = normalizePrivateKey(parsed.private_key);
+    if (!clientEmail || !privateKey) {
+      console.error(
+        '[firebase-admin] FIREBASE_SERVICE_ACCOUNT_JSON tidak memuat client_email/private_key. Variabel ini diabaikan.'
+      );
+      return null;
+    }
+    return { projectId: parsed.project_id?.trim() || undefined, clientEmail, privateKey };
+  } catch (error) {
+    console.error(
+      '[firebase-admin] FIREBASE_SERVICE_ACCOUNT_JSON bukan JSON yang valid. Variabel ini diabaikan.',
+      error
+    );
+    return null;
+  }
+}
+
 export function isFirebaseAdminConfigured(): boolean {
   if (usingEmulator()) return true;
+  if (serviceAccountJsonCredentials()) return true;
   return Boolean(process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY);
 }
 
@@ -59,9 +113,10 @@ function resolveDatabaseId(): string | undefined {
 function createAdminApp(): App {
   if (getApps().length > 0) return getApp();
 
-  const projectId = resolveProjectId();
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+  const jsonCredentials = serviceAccountJsonCredentials();
+  const projectId = process.env.FIREBASE_PROJECT_ID || jsonCredentials?.projectId || resolveProjectId();
+  const clientEmail = jsonCredentials?.clientEmail || process.env.FIREBASE_CLIENT_EMAIL;
+  const privateKey = jsonCredentials?.privateKey || normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY);
 
   if (clientEmail && privateKey) {
     return initializeApp({
@@ -83,7 +138,7 @@ function createAdminApp(): App {
   }
 
   throw new Error(
-    'Kredensial Firebase Admin belum diatur. Isi FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, dan FIREBASE_PRIVATE_KEY (atau jalankan dengan FIRESTORE_EMULATOR_HOST untuk uji lokal).'
+    'Kredensial Firebase Admin belum diatur. Isi FIREBASE_SERVICE_ACCOUNT_JSON (isi file JSON service account utuh), atau FIREBASE_PROJECT_ID + FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY (atau jalankan dengan FIRESTORE_EMULATOR_HOST untuk uji lokal).'
   );
 }
 

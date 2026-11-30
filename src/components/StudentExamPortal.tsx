@@ -39,9 +39,9 @@ import {
   StudentAnswerValue,
   QuestionType
 } from '../types/quiz.js';
-import { calculateQuizScore, formatStudentAnswer, formatTimeRemaining, resolveQuestionAssets } from '../utils/quizLogic.js';
+import { formatStudentAnswer, formatTimeRemaining, resolveQuestionAssets } from '../utils/quizLogic.js';
 import { QuestionAssets } from './QuestionAssets.js';
-import { gradeShortAnswersWithAI, type ShortAnswerVerdict } from '../utils/aiGrading.js';
+import { checkStudentAnswer, submitStudentExam, type ExamAnswerCheck } from '../services/examApi.js';
 import { playSelectSound, playSuccessSound, playTickSound } from '../utils/audio.js';
 import { saveQuizSessionToFirebase } from '../services/firebaseSync.js';
 
@@ -89,6 +89,12 @@ export const StudentExamPortal: React.FC<Props> = ({
 
   // Sesi 3: Result State
   const [result, setResult] = useState<QuizResultCalculation | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // Umpan balik satu butir soal dari server (tanpa membocorkan kunci).
+  const [checkedAnswer, setCheckedAnswer] = useState<ExamAnswerCheck | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [isCheckingAnswer, setIsCheckingAnswer] = useState(false);
 
   const timerRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(Date.now());
@@ -226,74 +232,114 @@ export const StudentExamPortal: React.FC<Props> = ({
     }));
   };
 
-  // Submit and Grade Quiz
+  // Submit and Grade Quiz: server menilai, menyimpan, dan mengembalikan rincian
+  // (termasuk kunci jawaban) hanya untuk layar hasil. Browser siswa tidak pernah
+  // menerima kunci sebelum pengumpulan.
   const handleSubmitQuiz = async () => {
     if (submittedRef.current) return;
     submittedRef.current = true;
 
     setShowSubmitModal(false);
+    setSubmitError(null);
     setIsGrading(true);
 
-    // Isian singkat dinilai AI berdasarkan makna jawaban. Bila AI tidak tersedia,
-    // penilaian jatuh kembali ke pencocokan teks seperti sebelumnya.
-    let aiVerdicts: Record<string, ShortAnswerVerdict> = {};
+    const duration = Math.max(0, Math.round((Date.now() - startTimeRef.current) / 1000));
+
     try {
-      aiVerdicts = await gradeShortAnswersWithAI(quiz, answers);
-    } catch (err) {
-      console.warn('Penilaian AI isian singkat tidak tersedia, memakai pencocokan teks:', err);
-    }
-
-    const calculation = calculateQuizScore(answers, quiz.questions, quiz.passingGrade, aiVerdicts);
-    setResult(calculation);
-    setIsGrading(false);
-
-    const duration = Math.round((Date.now() - startTimeRef.current) / 1000);
-    setTimeSpentSeconds(duration);
-
-    // Build category scores
-    const categoryScores: Record<string, { earned: number; total: number; percentage: number }> = {};
-    Object.entries(calculation.categoryBreakdown).forEach(([cat, val]) => {
-      categoryScores[cat] = {
-        earned: val.earned,
-        total: val.total,
-        percentage: val.percentage
-      };
-    });
-
-    const newSubmission: StudentSubmission = {
-      id: `sub-${Date.now()}`,
-      quizId: quiz.id,
-      quizCode: quiz.code,
-      studentName: studentName.trim(),
-      studentNis: studentNis.trim(),
-      studentClass: studentClass.trim() || 'Kelas Reguler',
-      studentNote: studentNote.trim(),
-      answers,
-      score: calculation.score,
-      earnedPoints: calculation.earnedPoints,
-      totalPoints: calculation.totalPoints,
-      correctCount: calculation.correctCount,
-      totalQuestions: calculation.totalQuestions,
-      isPassed: calculation.isPassed,
-      timeSpentSeconds: Math.max(duration, 10),
-      submittedAt: new Date().toISOString(),
-      categoryScores
-    };
-
-    onSubmissionComplete(newSubmission);
-    setCurrentSession(3);
-
-    // Audio & Confetti on completion
-    if (soundEnabled) playSuccessSound();
-
-    if (calculation.isPassed) {
-      confetti({
-        particleCount: 100,
-        spread: 70,
-        origin: { y: 0.6 }
+      const serverResult = await submitStudentExam(quiz.code, {
+        student: {
+          name: studentName.trim(),
+          nis: studentNis.trim(),
+          class: studentClass.trim() || 'Kelas Reguler',
+          note: studentNote.trim()
+        },
+        answers,
+        gameMode: session?.gameMode,
+        timeSpentSeconds: Math.max(duration, 10)
       });
+
+      const calculation: QuizResultCalculation = {
+        score: serverResult.score,
+        earnedPoints: serverResult.earnedPoints,
+        totalPoints: serverResult.totalPoints,
+        correctCount: serverResult.correctCount,
+        totalQuestions: serverResult.totalQuestions,
+        isPassed: serverResult.isPassed,
+        breakdown: serverResult.breakdown,
+        categoryBreakdown: serverResult.categoryBreakdown
+      };
+
+      setTimeSpentSeconds(duration);
+      setResult(calculation);
+      setCurrentSession(3);
+
+      const newSubmission: StudentSubmission = {
+        id: serverResult.submissionId,
+        quizId: serverResult.quizId,
+        quizCode: serverResult.quizCode,
+        studentName: studentName.trim(),
+        studentNis: studentNis.trim(),
+        studentClass: studentClass.trim() || 'Kelas Reguler',
+        studentNote: studentNote.trim(),
+        answers,
+        score: serverResult.score,
+        earnedPoints: serverResult.earnedPoints,
+        totalPoints: serverResult.totalPoints,
+        correctCount: serverResult.correctCount,
+        totalQuestions: serverResult.totalQuestions,
+        isPassed: serverResult.isPassed,
+        timeSpentSeconds: Math.max(duration, 10),
+        submittedAt: new Date().toISOString(),
+        categoryScores: serverResult.categoryScores,
+        gradedBy: 'server'
+      };
+
+      onSubmissionComplete(newSubmission);
+
+      // Audio & Confetti on completion
+      if (soundEnabled) playSuccessSound();
+
+      if (calculation.isPassed) {
+        confetti({
+          particleCount: 100,
+          spread: 70,
+          origin: { y: 0.6 }
+        });
+      }
+    } catch (err) {
+      submittedRef.current = false;
+      setSubmitError(
+        err instanceof Error ? err.message : 'Jawaban gagal dinilai server. Periksa koneksi lalu coba lagi.'
+      );
+      setShowSubmitModal(true);
+    } finally {
+      setIsGrading(false);
     }
   };
+
+  // Periksa satu jawaban lewat server; kunci jawaban tetap tidak dikirim ke browser.
+  const handleCheckAnswer = async () => {
+    const question = quiz.questions[currentIndex];
+    if (!question) return;
+    const answer = answers[question.id];
+    if (answer === undefined) return;
+
+    setIsCheckingAnswer(true);
+    setCheckError(null);
+    setCheckedAnswer(null);
+    try {
+      setCheckedAnswer(await checkStudentAnswer(quiz.code, { questionId: question.id, answer }));
+    } catch (err) {
+      setCheckError(err instanceof Error ? err.message : 'Gagal memeriksa jawaban. Coba lagi.');
+    } finally {
+      setIsCheckingAnswer(false);
+    }
+  };
+
+  useEffect(() => {
+    setCheckedAnswer(null);
+    setCheckError(null);
+  }, [currentIndex]);
 
   // Count answered questions
   const totalQuestions = quiz.questions.length;
@@ -1082,6 +1128,48 @@ export const StudentExamPortal: React.FC<Props> = ({
               </div>
             )}
 
+            {/* INSTANT CHECK: dinilai server tanpa membocorkan kunci */}
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={handleCheckAnswer}
+                disabled={!isCurrentAnswered || isCheckingAnswer}
+                className="px-4 py-2 rounded-xl border border-teal-300 bg-teal-50 text-teal-800 font-bold text-xs hover:bg-teal-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                {isCheckingAnswer ? 'Memeriksa…' : 'Periksa Jawaban Ini'}
+              </button>
+
+              {checkedAnswer && (
+                <div
+                  className={`p-3 rounded-xl border text-xs ${
+                    checkedAnswer.isPartial
+                      ? 'bg-amber-50 border-amber-200 text-amber-900'
+                      : checkedAnswer.isCorrect
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-rose-50 border-rose-200 text-rose-900'
+                  }`}
+                >
+                  <span className="font-bold block">
+                    {checkedAnswer.isPartial
+                      ? 'Sebagian benar'
+                      : checkedAnswer.isCorrect
+                      ? 'Jawaban benar'
+                      : 'Jawaban belum tepat'}
+                  </span>
+                  {checkedAnswer.explanation && (
+                    <span className="block pt-1">Pembahasan: {checkedAnswer.explanation}</span>
+                  )}
+                  <span className="block pt-1 text-[10px] opacity-70">
+                    Kunci jawaban baru ditampilkan pada lembar hasil setelah dikumpulkan.
+                  </span>
+                </div>
+              )}
+
+              {checkError && (
+                <p className="text-[11px] font-semibold text-rose-600">{checkError}</p>
+              )}
+            </div>
+
             {/* BOTTOM NAVIGATION & SUBMIT BUTTON */}
  <div className="pt-3.5 sm:pt-4 border-t border-slate-100  flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3">
               
@@ -1135,10 +1223,10 @@ export const StudentExamPortal: React.FC<Props> = ({
             <div className="bg-white  rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200  text-center space-y-3 animate-in fade-in zoom-in-95 transition-colors">
               <Sparkles className="w-8 h-8 text-teal-600  mx-auto animate-pulse" />
               <h3 className="font-extrabold text-slate-800  text-base">
-                AI sedang memeriksa jawaban isian singkat...
+                Sistem sedang menilai jawaban Anda...
               </h3>
               <p className="text-xs text-slate-500 ">
-                Jawaban dinilai berdasarkan makna, sehingga ejaan atau susunan kata yang berbeda tetap dapat diterima.
+                Server menilai seluruh jawaban, termasuk isian singkat berdasarkan makna. Kunci jawaban hanya muncul di lembar hasil.
               </p>
             </div>
           </div>
@@ -1191,6 +1279,12 @@ export const StudentExamPortal: React.FC<Props> = ({
  <p className="text-[11px] text-amber-700 ">
                     Anda disarankan untuk menjawab semua soal agar mendapatkan nilai maksimal.
                   </p>
+                </div>
+              )}
+
+              {submitError && (
+                <div className="p-3.5 rounded-2xl bg-rose-50  border border-rose-200  text-rose-700  text-xs font-semibold">
+                  {submitError}
                 </div>
               )}
 

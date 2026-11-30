@@ -92,6 +92,7 @@ export interface ExamSubmissionResult {
   isPassed: boolean;
   breakdown: ReturnType<typeof calculateQuizScore>['breakdown'];
   categoryScores: Record<string, { earned: number; total: number; percentage: number }>;
+  categoryBreakdown: ReturnType<typeof calculateQuizScore>['categoryBreakdown'];
 }
 
 export interface ExamSubmitInput {
@@ -169,6 +170,18 @@ function toPublicQuestion(question: Question): PublicExamQuestion {
   return base;
 }
 
+/** Sesi kuis dengan PIN tertentu (PIN sesi baru bisa berbeda dari kode kuis). */
+async function findSessionDocByCode(rawCode: string) {
+  const code = String(rawCode || '').trim().toUpperCase();
+  if (!code) return null;
+  const snapshot = await getAdminDb()
+    .collection(SESSIONS_COLLECTION)
+    .where('code', '==', code)
+    .limit(1)
+    .get();
+  return snapshot.empty ? null : snapshot.docs[0];
+}
+
 async function findQuizByCode(rawCode: string): Promise<Quiz> {
   const code = String(rawCode || '').trim().toUpperCase();
   if (!code) throw new ExamApiError(400, 'Kode kuis wajib diisi.');
@@ -180,11 +193,22 @@ async function findQuizByCode(rawCode: string): Promise<Quiz> {
     .limit(1)
     .get();
 
-  if (snapshot.empty) {
-    throw new ExamApiError(404, `Kuis dengan kode ${code} tidak ditemukan.`);
+  let quiz: Quiz | null = snapshot.empty ? null : (snapshot.docs[0].data() as Quiz);
+
+  // PIN yang dibagikan guru adalah kode sesi. Siswa tidak lagi membaca dokumen
+  // kuis lengkap, jadi server yang menerjemahkan PIN sesi menjadi kuisnya.
+  if (!quiz) {
+    const sessionDoc = await findSessionDocByCode(code);
+    const quizId = String(sessionDoc?.data()?.quizId || '');
+    if (quizId) {
+      const quizDoc = await getAdminDb().collection(QUIZZES_COLLECTION).doc(quizId).get();
+      if (quizDoc.exists) quiz = quizDoc.data() as Quiz;
+    }
   }
 
-  const quiz = snapshot.docs[0].data() as Quiz;
+  if (!quiz) {
+    throw new ExamApiError(404, `Kuis dengan kode ${code} tidak ditemukan.`);
+  }
   if (quiz.isActive === false) {
     throw new ExamApiError(410, 'Kuis ini sedang tidak aktif.');
   }
@@ -226,7 +250,18 @@ async function findSessionForQuiz(quiz: Quiz): Promise<StudentExamPayload['sessi
 /** Soal untuk siswa: tanpa kunci jawaban dan tanpa pembahasan. */
 export async function loadExamByCode(rawCode: string): Promise<StudentExamPayload> {
   const quiz = await findQuizByCode(rawCode);
-  const session = await findSessionForQuiz(quiz);
+  const sessionDoc = await findSessionDocByCode(rawCode);
+  const session = sessionDoc
+    ? {
+        id: String(sessionDoc.data()?.id || sessionDoc.id),
+        code: String(sessionDoc.data()?.code || ''),
+        gameMode: (GAME_MODES.includes(sessionDoc.data()?.gameMode as QuizGameMode)
+          ? sessionDoc.data()?.gameMode
+          : 'CLASSIC') as QuizGameMode,
+        isExamStarted: Boolean(sessionDoc.data()?.isExamStarted),
+        scheduledStartTime: sessionDoc.data()?.scheduledStartTime || null
+      }
+    : await findSessionForQuiz(quiz);
 
   return {
     code: quiz.code,
@@ -474,6 +509,7 @@ export async function submitExamAnswers(
     totalQuestions: calculation.totalQuestions,
     isPassed: calculation.isPassed,
     breakdown: calculation.breakdown,
-    categoryScores
+    categoryScores,
+    categoryBreakdown: calculation.categoryBreakdown
   };
 }

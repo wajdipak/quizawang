@@ -8,7 +8,8 @@
  *
  * Yang dijaga:
  * - akun guru boleh menyimpan/menghapus kuis dan membaca/mengubah hasil siswa;
- * - siswa tanpa login boleh membaca kuis dan mengirim lembar jawabannya;
+ * - siswa tanpa login boleh mengirim lembar jawabannya, tetapi tidak boleh membaca
+ *   dokumen kuis (kunci jawaban hanya lewat server);
  * - siswa tidak boleh mengubah/menghapus kuis, hasil siswa, atau sesi ujian;
  * - siswa tidak boleh membaca hasil siswa lain.
  */
@@ -102,6 +103,14 @@ describe('akun guru', () => {
     await assertSucceeds(setDoc(doc(teacherDb, 'quizzes/quiz-guru'), { ...QUIZ, id: 'quiz-guru', code: 'AWG999' }));
   });
 
+  test('boleh membaca satu kuis', async () => {
+    await assertSucceeds(getDoc(doc(teacherDb, 'quizzes/quiz-1')));
+  });
+
+  test('boleh melihat daftar kuis', async () => {
+    await assertSucceeds(getDocs(collection(teacherDb, 'quizzes')));
+  });
+
   test('boleh membaca satu hasil siswa', async () => {
     await assertSucceeds(getDoc(doc(teacherDb, 'submissions/sub-1')));
   });
@@ -120,12 +129,12 @@ describe('akun guru', () => {
 });
 
 describe('siswa tanpa login', () => {
-  test('boleh membaca kuis untuk ujian', async () => {
-    await assertSucceeds(getDoc(doc(studentDb, 'quizzes/quiz-1')));
+  test('tidak boleh membaca dokumen kuis', async () => {
+    await assertFails(getDoc(doc(studentDb, 'quizzes/quiz-1')));
   });
 
-  test('boleh melihat daftar kuis', async () => {
-    await assertSucceeds(getDocs(collection(studentDb, 'quizzes')));
+  test('tidak boleh melihat daftar kuis', async () => {
+    await assertFails(getDocs(collection(studentDb, 'quizzes')));
   });
 
   test('boleh mengirim lembar jawaban', async () => {

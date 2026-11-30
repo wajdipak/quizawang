@@ -1,6 +1,14 @@
 import { applicationDefault, cert, getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
-import appletConfig from '../firebase-applet-config.json';
+
+/**
+ * Nilai dari firebase-applet-config.json yang juga dipakai klien. Disalin sebagai
+ * konstanta, bukan diimpor sebagai JSON: runtime ESM Node (fungsi Vercel) menolak
+ * `import ... from '*.json'` tanpa import attribute dan seluruh /api ikut gagal
+ * dimuat. Perbarui nilai ini bila konfigurasi Firebase proyek berubah.
+ */
+const APPLET_PROJECT_ID = 'vigilant-chord-71ttq';
+const APPLET_FIRESTORE_DATABASE_ID = 'ai-studio-awanglongquiz-f33d6589-aeca-410f-af2e-d4a472160d2d';
 
 /**
  * Koneksi Firebase Admin untuk sisi server.
@@ -32,7 +40,7 @@ function resolveProjectId(): string {
     process.env.FIREBASE_PROJECT_ID ||
     process.env.GCLOUD_PROJECT ||
     process.env.GCP_PROJECT ||
-    appletConfig.projectId ||
+    APPLET_PROJECT_ID ||
     (usingEmulator() ? 'demo-exam' : '')
   );
 }
@@ -45,7 +53,7 @@ function resolveProjectId(): string {
 function resolveDatabaseId(): string | undefined {
   const fromEnv = process.env.FIREBASE_DATABASE_ID?.trim();
   if (fromEnv) return fromEnv;
-  return appletConfig.firestoreDatabaseId || undefined;
+  return APPLET_FIRESTORE_DATABASE_ID || undefined;
 }
 
 function createAdminApp(): App {

@@ -12,7 +12,6 @@ import { FileUploadExtractorModal } from './components/FileUploadExtractorModal.
 import { StudentQuizRoom } from './components/StudentQuizRoom.js';
 import { SubmissionsAnalytics } from './components/SubmissionsAnalytics.js';
 import { AccessibilityFloatingWidget } from './components/AccessibilityFloatingWidget.js';
-import { StudentPortalPWA } from './components/StudentPortalPWA.js';
 import { QuizModeSelectModal } from './components/QuizModeSelectModal.js';
 import { InteractiveQuizEngine } from './components/InteractiveQuizEngine.js';
 import { Quiz, StudentSubmission, QuizSessionSettings, QuizGameMode } from './types/quiz.js';

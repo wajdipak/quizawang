@@ -1542,7 +1542,15 @@ function sendExamError(res: Response, error: unknown) {
     res.status(error.status).json({ error: error.message });
     return;
   }
+  const message = error instanceof Error ? error.message : String(error);
   console.error('[exam] kesalahan server ujian:', error);
+  if (/does not exist for project|5 NOT_FOUND|NOT_FOUND.*database/i.test(message)) {
+    res.status(503).json({
+      error:
+        'Server ujian menunjuk database Firestore yang tidak ada. Guru/admin perlu memeriksa FIREBASE_DATABASE_ID di environment server.'
+    });
+    return;
+  }
   res.status(500).json({ error: 'Terjadi kesalahan pada server ujian. Coba lagi.' });
 }
 

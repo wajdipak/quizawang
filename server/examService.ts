@@ -46,6 +46,22 @@ export interface PublicExamQuestion {
   rightOptions?: string[];
 }
 
+/**
+ * Firestore Admin untuk endpoint ujian. Bila kredensial server belum diatur,
+ * jawab dengan pesan yang bisa ditindaklanjuti, bukan "kesalahan server" samar.
+ */
+function adminDb() {
+  try {
+    return getAdminDb();
+  } catch (error) {
+    console.error('[exam] Firebase Admin belum siap:', error);
+    throw new ExamApiError(
+      503,
+      'Server ujian belum terhubung ke database. Guru/admin perlu mengisi FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY, dan FIREBASE_PROJECT_ID di environment server.'
+    );
+  }
+}
+
 export interface StudentExamPayload {
   code: string;
   title: string;
@@ -174,7 +190,7 @@ function toPublicQuestion(question: Question): PublicExamQuestion {
 async function findSessionDocByCode(rawCode: string) {
   const code = String(rawCode || '').trim().toUpperCase();
   if (!code) return null;
-  const snapshot = await getAdminDb()
+  const snapshot = await adminDb()
     .collection(SESSIONS_COLLECTION)
     .where('code', '==', code)
     .limit(1)
@@ -187,7 +203,7 @@ async function findQuizByCode(rawCode: string): Promise<Quiz> {
   if (!code) throw new ExamApiError(400, 'Kode kuis wajib diisi.');
   if (code.length > 32) throw new ExamApiError(400, 'Kode kuis tidak valid.');
 
-  const snapshot = await getAdminDb()
+  const snapshot = await adminDb()
     .collection(QUIZZES_COLLECTION)
     .where('code', '==', code)
     .limit(1)
@@ -201,7 +217,7 @@ async function findQuizByCode(rawCode: string): Promise<Quiz> {
     const sessionDoc = await findSessionDocByCode(code);
     const quizId = String(sessionDoc?.data()?.quizId || '');
     if (quizId) {
-      const quizDoc = await getAdminDb().collection(QUIZZES_COLLECTION).doc(quizId).get();
+      const quizDoc = await adminDb().collection(QUIZZES_COLLECTION).doc(quizId).get();
       if (quizDoc.exists) quiz = quizDoc.data() as Quiz;
     }
   }
@@ -220,7 +236,7 @@ async function findQuizByCode(rawCode: string): Promise<Quiz> {
 
 async function findSessionForQuiz(quiz: Quiz): Promise<StudentExamPayload['session']> {
   try {
-    const snapshot = await getAdminDb()
+    const snapshot = await adminDb()
       .collection(SESSIONS_COLLECTION)
       .where('quizId', '==', quiz.id)
       .get();
@@ -406,7 +422,7 @@ async function collectShortAnswerVerdicts(
 
 async function findExistingSubmission(quiz: Quiz, studentName: string, studentClass: string) {
   try {
-    const snapshot = await getAdminDb()
+    const snapshot = await adminDb()
       .collection(SUBMISSIONS_COLLECTION)
       .where('quizId', '==', quiz.id)
       .where('studentName', '==', studentName)
@@ -496,7 +512,7 @@ export async function submitExamAnswers(
     submission.isDisqualified = body.isDisqualified;
   }
 
-  await getAdminDb().collection(SUBMISSIONS_COLLECTION).doc(submissionId).set(submission);
+  await adminDb().collection(SUBMISSIONS_COLLECTION).doc(submissionId).set(submission);
 
   return {
     submissionId,

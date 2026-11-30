@@ -12,6 +12,7 @@ import { FileUploadExtractorModal } from './components/FileUploadExtractorModal.
 import { StudentQuizRoom } from './components/StudentQuizRoom.js';
 import { SubmissionsAnalytics } from './components/SubmissionsAnalytics.js';
 import { AccessibilityFloatingWidget } from './components/AccessibilityFloatingWidget.js';
+import { StudentPortalPWA } from './components/StudentPortalPWA.js';
 import { QuizModeSelectModal } from './components/QuizModeSelectModal.js';
 import { InteractiveQuizEngine } from './components/InteractiveQuizEngine.js';
 import { Quiz, StudentSubmission, QuizSessionSettings, QuizGameMode } from './types/quiz.js';
@@ -87,6 +88,7 @@ export default function App() {
 
   const [fileUploadOpen, setFileUploadOpen] = useState(false);
 
+  const [studentActiveQuiz, setStudentActiveQuiz] = useState<Quiz | null>(null);
   const [interactiveSessionQuiz, setInteractiveSessionQuiz] = useState<{
     quiz: Quiz;
     settings: QuizSessionSettings;
@@ -111,6 +113,10 @@ export default function App() {
     if (urlCode) {
       setIsStudentLinkMode(true);
       setActiveTab('ruang-siswa');
+      const found = loadStoredQuizzes().find(
+        (q) => q.code.toUpperCase() === urlCode.toUpperCase()
+      );
+      if (found) setStudentActiveQuiz(found);
     } else if (autostart) {
       setActiveTab('beranda');
     }
@@ -126,9 +132,7 @@ export default function App() {
 
   // Load persistent storage & subscribe to live Firebase real-time updates
   useEffect(() => {
-    // Portal siswa tidak memuat koleksi kuis dari perangkat/Firestore karena
-    // dokumen kuis berisi kunci jawaban; naskah soal diambil dari /api/exam.
-    const loadedQuizzes = isStudentMode ? [] : loadStoredQuizzes();
+    const loadedQuizzes = loadStoredQuizzes();
     const loadedSubs = loadStoredSubmissions();
     const loadedCats = loadStoredCategories();
 
@@ -136,21 +140,34 @@ export default function App() {
     setSubmissions(loadedSubs);
     setCategories(loadedCats);
 
-    // 2. Real-time Firebase Firestore synchronizer for Quizzes (guru saja).
-    const unsubQuizzes = isStudentMode
-      ? () => {}
-      : subscribeQuizzesRealtime((syncedQuizzes) => {
-          setQuizzes(syncedQuizzes);
+    // 2. Real-time Firebase Firestore synchronizer for Quizzes
+    const unsubQuizzes = subscribeQuizzesRealtime((syncedQuizzes) => {
+      setQuizzes(syncedQuizzes);
 
-          // Derive and sync categories from the current stored categories.
-          const allCats = new Set(categoriesRef.current);
-          syncedQuizzes.forEach((q) => {
-            if (q.categories) q.categories.forEach((c) => allCats.add(c));
-          });
-          const updatedCats = Array.from(allCats);
-          setCategories(updatedCats);
-          saveStoredCategories(updatedCats);
-        });
+      // Keep the student link mode in sync when Firebase data arrives.
+      if (typeof window === 'undefined') return;
+        const params = new URLSearchParams(window.location.search);
+        const examParam = params.get('exam');
+        const urlCode = examParam || params.get('code');
+
+      if (urlCode && !studentActiveQuiz) {
+          setIsStudentLinkMode(true);
+          setActiveTab('ruang-siswa');
+        const found = syncedQuizzes.find(
+          (q) => q.code.toUpperCase() === urlCode.toUpperCase()
+        );
+        if (found) setStudentActiveQuiz(found);
+      }
+
+      // Derive and sync categories from the current stored categories.
+      const allCats = new Set(categoriesRef.current);
+      syncedQuizzes.forEach((q) => {
+        if (q.categories) q.categories.forEach((c) => allCats.add(c));
+      });
+      const updatedCats = Array.from(allCats);
+      setCategories(updatedCats);
+      saveStoredCategories(updatedCats);
+    });
 
     // 3. Real-time Firebase Firestore synchronizer for Student Submissions.
     // Aturan Firestore hanya mengizinkan akun guru membaca hasil siswa, jadi
@@ -161,14 +178,10 @@ export default function App() {
           setSubmissions(syncedSubs);
         });
 
-    // 4. Real-time Firebase Firestore synchronizer for Quiz Sessions.
-    // Sama seperti hasil siswa, portal siswa tidak perlu seluruh koleksi sesi;
-    // ia mencari PIN-nya sendiri (satu dokumen) dan hanya memantau sesi itu.
-    const unsubSessions = isStudentMode
-      ? () => {}
-      : subscribeQuizSessionsRealtime((syncedSessions) => {
-          setQuizSessions(syncedSessions);
-        });
+    // 4. Real-time Firebase Firestore synchronizer for Quiz Sessions
+    const unsubSessions = subscribeQuizSessionsRealtime((syncedSessions) => {
+      setQuizSessions(syncedSessions);
+    });
 
     return () => {
       unsubQuizzes();
@@ -315,10 +328,6 @@ export default function App() {
       return updated;
     });
 
-    // Kiriman yang sudah dinilai server tidak ditulis ulang dari browser; aturan
-    // Firestore hanya mengizinkan guru mengubah dokumen hasil.
-    if (submission.gradedBy === 'server') return;
-
     // Live push student exam submission to Firebase Firestore in real-time
     try {
       await saveSubmissionToFirebase(submission);
@@ -401,8 +410,8 @@ export default function App() {
         {/* Standalone Student Main Content */}
         <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-9 pb-16">
           <StudentQuizRoom
-            initialCode={urlCode}
-            availableQuizzes={[]}
+            initialQuiz={studentActiveQuiz}
+            availableQuizzes={quizzes}
             onSubmissionComplete={handleSubmissionComplete}
             isStandaloneExam={true}
             onBackToHome={() => {}}
@@ -490,8 +499,8 @@ export default function App() {
         {/* Standalone Student Main Content */}
         <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-9 pb-16">
           <StudentQuizRoom
-            initialCode={urlCode}
-            availableQuizzes={[]}
+            initialQuiz={studentActiveQuiz}
+            availableQuizzes={quizzes.filter((q) => q.isActive)}
             onSubmissionComplete={handleSubmissionComplete}
             isStandaloneExam={true}
             onBackToHome={() => {}}
@@ -555,6 +564,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => {
+              setStudentActiveQuiz(null);
               setActiveTab('kuis-guru');
             }}
             className="flex items-center gap-1.5 px-3 py-1.5 border-2 border-[#0a0a0a] bg-transparent hover:bg-[#0a0a0a] hover:text-[var(--signal)] font-bold uppercase tracking-[0.08em] text-[10px] transition-colors cursor-pointer shrink-0"
@@ -617,10 +627,12 @@ export default function App() {
 
             {activeTab === 'ruang-siswa' && (
               <StudentQuizRoom
+                initialQuiz={studentActiveQuiz}
                 availableQuizzes={quizzes.filter((q) => q.isActive)}
                 onSubmissionComplete={handleSubmissionComplete}
                 isStandaloneExam={false}
                 onBackToHome={() => {
+                  setStudentActiveQuiz(null);
                   setActiveTab('kuis-guru');
                 }}
               />

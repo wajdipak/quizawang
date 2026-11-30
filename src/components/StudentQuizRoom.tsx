@@ -11,13 +11,11 @@ import {
 import { Quiz, QuizSession, StudentSubmission } from '../types/quiz.js';
 import { StudentExamPortal } from './StudentExamPortal.js';
 import { StudentWaitingRoom } from './StudentWaitingRoom.js';
-import { findQuizSessionByCode } from '../services/firebaseSync.js';
-import { buildSessionFromPayload, buildStudentQuiz, loadStudentExam } from '../services/examApi.js';
+import { subscribeQuizSessionsRealtime } from '../services/firebaseSync.js';
+import { loadStoredQuizzes } from '../utils/storage.js';
 
 interface Props {
   initialQuiz?: Quiz | null;
-  /** Kode kuis / PIN sesi dari tautan siswa; naskah soal diambil dari server tanpa kunci. */
-  initialCode?: string | null;
   availableQuizzes: Quiz[];
   onSubmissionComplete: (submission: StudentSubmission) => void;
   onBackToHome: () => void;
@@ -26,7 +24,6 @@ interface Props {
 
 export const StudentQuizRoom: React.FC<Props> = ({
   initialQuiz,
-  initialCode,
   availableQuizzes,
   onSubmissionComplete,
   onBackToHome,
@@ -34,53 +31,22 @@ export const StudentQuizRoom: React.FC<Props> = ({
 }) => {
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(initialQuiz || null);
   const [activeSession, setActiveSession] = useState<QuizSession | null>(null);
+  const [allSessions, setAllSessions] = useState<QuizSession[]>([]);
   const [pinInput, setPinInput] = useState(initialQuiz?.code || '');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isLookingUp, setIsLookingUp] = useState(false);
 
-  // Tautan siswa: ambil naskah soal publik dari server agar kunci jawaban tidak
-  // pernah ikut terkirim ke browser.
   useEffect(() => {
-    if (!initialCode) return;
-    let cancelled = false;
-    setErrorMessage(null);
-    setIsLookingUp(true);
-    loadStudentExam(initialCode)
-      .then((payload) => {
-        if (cancelled) return;
-        const studentQuiz = buildStudentQuiz(payload);
-        setActiveQuiz(studentQuiz);
-        setActiveSession(buildSessionFromPayload(payload, studentQuiz));
-        setPinInput(initialCode);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setErrorMessage(err instanceof Error ? err.message : 'Gagal memuat kuis dari server.');
+    const unsubscribe = subscribeQuizSessionsRealtime((sessions) => {
+      setAllSessions(sessions);
+      if (initialQuiz) {
+        // Check if initialQuiz matches a session code
+        const matched = sessions.find((s) => s.quizId === initialQuiz.id || s.code.toUpperCase() === initialQuiz.code.toUpperCase());
+        if (matched) {
+          setActiveSession(matched);
         }
-      })
-      .finally(() => {
-        if (!cancelled) setIsLookingUp(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [initialCode]);
-
-  // Direct exam link: resolve only the matching session instead of downloading
-  // the whole quiz_sessions collection for every student.
-  useEffect(() => {
-    if (!initialQuiz) return;
-    let cancelled = false;
-    findQuizSessionByCode(initialQuiz.code)
-      .then((matched) => {
-        if (!cancelled && matched) setActiveSession(matched);
-      })
-      .catch((err) => {
-        console.error('[Firebase] Gagal mencari sesi untuk tautan langsung:', err);
-      });
-    return () => {
-      cancelled = true;
-    };
+      }
+    });
+    return unsubscribe;
   }, [initialQuiz]);
 
   useEffect(() => {
@@ -90,7 +56,7 @@ export const StudentQuizRoom: React.FC<Props> = ({
     }
   }, [initialQuiz]);
 
-  const handleSelectQuizByPin = async (e: React.FormEvent) => {
+  const handleSelectQuizByPin = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
@@ -100,29 +66,37 @@ export const StudentQuizRoom: React.FC<Props> = ({
       return;
     }
 
-    setIsLookingUp(true);
-    try {
-      // Server menerjemahkan PIN sesi / kode kuis menjadi naskah soal tanpa kunci.
-      const payload = await loadStudentExam(cleanPin);
-      const studentQuiz = buildStudentQuiz(payload);
-
-      if (!studentQuiz.questions.length) {
-        setErrorMessage('Kuis ini belum memiliki butir soal.');
+    // 1. Check if PIN matches an active teacher session
+    const matchedSession = allSessions.find((s) => s.code.toUpperCase() === cleanPin);
+    if (matchedSession) {
+      const matchedQuiz = availableQuizzes.find((q) => q.id === matchedSession.quizId) ||
+        loadStoredQuizzes().find((q) => q.id === matchedSession.quizId) ||
+        initialQuiz;
+      if (matchedQuiz) {
+        setActiveSession(matchedSession);
+        setActiveQuiz(matchedQuiz);
         return;
       }
-
-      setActiveSession(buildSessionFromPayload(payload, studentQuiz));
-      setActiveQuiz(studentQuiz);
-    } catch (err) {
-      console.error('[Exam] Pencarian PIN gagal:', err);
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : 'Server kuis belum bisa dihubungi. Coba lagi beberapa saat; kalau masih gagal, hubungi guru.'
-      );
-    } finally {
-      setIsLookingUp(false);
     }
+
+    // 2. Fallback to direct quiz code
+    const matched = availableQuizzes.find(
+      (q) => q.code.toUpperCase() === cleanPin
+    ) || loadStoredQuizzes().find(
+      (q) => q.code.toUpperCase() === cleanPin
+    );
+
+    if (!matched) {
+      setErrorMessage(`Kode PIN "${cleanPin}" tidak ditemukan atau kuis belum diaktifkan guru.`);
+      return;
+    }
+
+    if (!matched.questions || matched.questions.length === 0) {
+      setErrorMessage('Kuis ini belum memiliki butir soal.');
+      return;
+    }
+
+    setActiveQuiz(matched);
   };
 
   // If a session and quiz are selected, render StudentWaitingRoom (which gates on session.isExamStarted)
@@ -197,15 +171,6 @@ export const StudentQuizRoom: React.FC<Props> = ({
     );
   }
 
-  if (initialCode && isLookingUp) {
-    return (
-      <div className="max-w-xl mx-auto py-10 text-center space-y-3">
-        <p className="text-sm font-bold text-slate-700">Memuat naskah soal dari server…</p>
-        <p className="text-xs text-slate-500">Kunci jawaban tetap berada di server.</p>
-      </div>
-    );
-  }
-
   // If no quiz has been chosen yet, show PIN entry / Quiz Selector
   return (
     <div className="max-w-2xl mx-auto space-y-4 sm:space-y-6 animate-in fade-in duration-300">
@@ -253,10 +218,9 @@ export const StudentQuizRoom: React.FC<Props> = ({
           <div className="max-w-xs mx-auto pt-2">
             <button
               type="submit"
-              disabled={isLookingUp}
-              className="btn-ink w-full py-3.5 text-sm disabled:opacity-60"
+              className="btn-ink w-full py-3.5 text-sm"
             >
-              <span>{isLookingUp ? 'Memeriksa PIN…' : 'Masuk Ruang Ujian'}</span>
+              <span>Masuk Ruang Ujian</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

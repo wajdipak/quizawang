@@ -113,8 +113,6 @@ export interface StudentSubmission {
   violationsCount?: number;
   isDisqualified?: boolean;
   categoryScores?: Record<string, { earned: number; total: number; percentage: number }>;
-  /** 'server' = sudah dinilai dan disimpan oleh API ujian, jadi browser tidak perlu menulis ulang. */
-  gradedBy?: 'server' | 'client';
 }
 
 export type QuizGameMode = 'CLASSIC' | 'MASTERY' | 'PLAYGROUND' | 'TEST' | 'TEAM';

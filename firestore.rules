@@ -37,8 +37,9 @@ service cloud.firestore {
     }
 
     match /quizzes/{quizId} {
-      // Kunci jawaban hanya boleh lewat server: siswa tidak membaca dokumen ini.
-      allow get, list: if isTeacher();
+      // Dibaca siswa tanpa login karena portal ujian memuat soal dari sini.
+      allow get: if isValidId(quizId);
+      allow list: if true;
       allow create, update: if isTeacher() && isValidId(quizId) && isValidQuiz(request.resource.data);
       allow delete: if isTeacher() && isValidId(quizId);
     }

@@ -32,6 +32,9 @@ import {
   subscribeQuizzesRealtime,
   subscribeSubmissionsRealtime,
   subscribeQuizSessionsRealtime,
+  findQuizSessionByCode,
+  loadQuizById,
+  findQuizByCode,
   saveQuizSessionToFirebase,
   deleteQuizSessionFromFirebase,
   describeFirestoreReadError
@@ -148,6 +151,31 @@ export default function App() {
     return unsubscribe;
   }, []);
 
+  // Portal siswa: resolve kuis dari tautan ?exam=/?code= lewat server (1-2 read),
+  // bukan dari koleksi quizzes yang diunduh penuh.
+  useEffect(() => {
+    if (!isStudentMode || !urlCode || studentActiveQuiz) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const session = await findQuizSessionByCode(urlCode.toUpperCase());
+        const quiz = session
+          ? await loadQuizById(session.quizId)
+          : await findQuizByCode(urlCode.toUpperCase());
+        if (!cancelled && quiz) setStudentActiveQuiz(quiz);
+        if (!cancelled && !quiz) setSyncError(null);
+      } catch (err) {
+        console.error('[Firebase] Failed to resolve student exam link:', err);
+        if (!cancelled) setSyncError(describeFirestoreReadError(err));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isStudentMode, urlCode, studentActiveQuiz]);
+
   // Load persistent storage & subscribe to live Firebase real-time updates
   useEffect(() => {
     const loadedQuizzes = loadStoredQuizzes();
@@ -158,8 +186,14 @@ export default function App() {
     setSubmissions(loadedSubs);
     setCategories(loadedCats);
 
-    // 2. Real-time Firebase Firestore synchronizer for Quizzes
-    const unsubQuizzes = subscribeQuizzesRealtime((syncedQuizzes) => {
+    // 2. Real-time Firebase Firestore synchronizer for Quizzes.
+    // Portal siswa tidak berlangganan seluruh koleksi quizzes: satu dokumen kuis
+    // bisa berisi semua soal + aset base64, dan setiap dokumen terhitung satu read
+    // di setiap perangkat setiap kali halaman dibuka. Siswa cukup membaca kuis
+    // yang benar-benar dikerjakan (lihat loadQuizById/findQuizByCode).
+    const unsubQuizzes = isStudentMode
+      ? () => {}
+      : subscribeQuizzesRealtime((syncedQuizzes) => {
       setSyncError(null);
       setQuizzes(syncedQuizzes);
 

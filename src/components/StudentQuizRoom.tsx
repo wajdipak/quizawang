@@ -11,7 +11,12 @@ import {
 import { Quiz, QuizSession, StudentSubmission } from '../types/quiz.js';
 import { StudentExamPortal } from './StudentExamPortal.js';
 import { StudentWaitingRoom } from './StudentWaitingRoom.js';
-import { findQuizSessionByCode, describeFirestoreReadError } from '../services/firebaseSync.js';
+import {
+  findQuizSessionByCode,
+  findQuizByCode,
+  loadQuizById,
+  describeFirestoreReadError
+} from '../services/firebaseSync.js';
 import { loadStoredQuizzes } from '../utils/storage.js';
 
 interface Props {
@@ -88,22 +93,53 @@ export const StudentQuizRoom: React.FC<Props> = ({
 
     if (matchedSession) {
       const session = matchedSession;
-      const matchedQuiz = availableQuizzes.find((q) => q.id === session.quizId) ||
+      const localQuiz = availableQuizzes.find((q) => q.id === session.quizId) ||
         loadStoredQuizzes().find((q) => q.id === session.quizId) ||
         initialQuiz;
-      if (matchedQuiz) {
+      if (localQuiz) {
         setActiveSession(session);
-        setActiveQuiz(matchedQuiz);
+        setActiveQuiz(localQuiz);
         return;
+      }
+
+      // Siswa tidak mengunduh seluruh koleksi quizzes, jadi kuis sesi ini
+      // diambil dari server: 1 read, bukan N read.
+      setIsCheckingPin(true);
+      try {
+        const serverQuiz = await loadQuizById(session.quizId);
+        if (serverQuiz) {
+          setActiveSession(session);
+          setActiveQuiz(serverQuiz);
+          return;
+        }
+      } catch (err) {
+        console.error('[StudentQuizRoom] Quiz load failed:', err);
+        setErrorMessage(`Tidak bisa memuat kuis dari server: ${describeFirestoreReadError(err)}`);
+        return;
+      } finally {
+        setIsCheckingPin(false);
       }
     }
 
     // 2. Fallback to direct quiz code
-    const matched = availableQuizzes.find(
+    let matched = availableQuizzes.find(
       (q) => q.code.toUpperCase() === cleanPin
     ) || loadStoredQuizzes().find(
       (q) => q.code.toUpperCase() === cleanPin
     );
+
+    if (!matched) {
+      setIsCheckingPin(true);
+      try {
+        matched = (await findQuizByCode(cleanPin)) || undefined;
+      } catch (err) {
+        console.error('[StudentQuizRoom] Quiz code lookup failed:', err);
+        setErrorMessage(`Tidak bisa memeriksa kode PIN ke server: ${describeFirestoreReadError(err)}`);
+        return;
+      } finally {
+        setIsCheckingPin(false);
+      }
+    }
 
     if (!matched) {
       setErrorMessage(
@@ -120,6 +156,35 @@ export const StudentQuizRoom: React.FC<Props> = ({
     }
 
     setActiveQuiz(matched);
+  };
+
+  // Buka kuis dari daftar sesi yang sedang berjalan (1 read dokumen kuis).
+  const handleOpenSession = async (session: QuizSession) => {
+    setErrorMessage(null);
+    const localQuiz = availableQuizzes.find((q) => q.id === session.quizId) ||
+      loadStoredQuizzes().find((q) => q.id === session.quizId) ||
+      initialQuiz;
+    if (localQuiz) {
+      setActiveSession(session);
+      setActiveQuiz(localQuiz);
+      return;
+    }
+
+    setIsCheckingPin(true);
+    try {
+      const serverQuiz = await loadQuizById(session.quizId);
+      if (!serverQuiz) {
+        setErrorMessage('Kuis untuk sesi ini tidak ditemukan di server.');
+        return;
+      }
+      setActiveSession(session);
+      setActiveQuiz(serverQuiz);
+    } catch (err) {
+      console.error('[StudentQuizRoom] Quiz load failed:', err);
+      setErrorMessage(`Tidak bisa memuat kuis dari server: ${describeFirestoreReadError(err)}`);
+    } finally {
+      setIsCheckingPin(false);
+    }
   };
 
   // If a session and quiz are selected, render StudentWaitingRoom (which gates on session.isExamStarted)
@@ -286,6 +351,45 @@ export const StudentQuizRoom: React.FC<Props> = ({
                       {quiz.code}
                     </span>
  <span className="p-1.5 rounded-xl bg-teal-100  text-teal-700  group-hover:bg-teal-600 group-hover:text-white transition-colors">
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Daftar sesi aktif: siswa hanya perlu 1 read dokumen kuis saat memilih. */}
+        {availableQuizzes.length === 0 && sessions.length > 0 && (
+          <div className="pt-5 border-t-2 border-[var(--line)] space-y-3">
+            <span className="text-xs font-bold text-slate-600 block uppercase tracking-wider text-center">
+              Atau Pilih Kuis yang Sedang Berjalan:
+            </span>
+
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {sessions.map((session) => (
+                <div
+                  key={session.id}
+                  onClick={() => {
+                    if (!isCheckingPin) void handleOpenSession(session);
+                  }}
+                  className="p-3.5 border-2 border-[var(--line)] bg-[var(--paper)] hover:bg-[var(--signal)] transition-colors cursor-pointer flex items-center justify-between gap-3 group"
+                >
+                  <div className="space-y-0.5">
+                    <span className="font-bold text-xs text-[var(--ink)] group-hover:text-teal-700 transition-colors block">
+                      {session.quizTitle}
+                    </span>
+                    <span className="text-xs sm:text-sm text-slate-500">
+                      {session.gameMode} • {session.isExamStarted ? 'Sedang berjalan' : 'Ruang tunggu'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-xs font-black px-2.5 py-1 bg-white border border-slate-200 text-teal-800 shadow-xs">
+                      {session.code}
+                    </span>
+                    <span className="p-1.5 bg-teal-100 text-teal-700 group-hover:bg-teal-600 group-hover:text-white transition-colors">
                       <ArrowRight className="w-3.5 h-3.5" />
                     </span>
                   </div>

@@ -4,6 +4,7 @@ import {
   setDoc,
   deleteDoc,
   onSnapshot,
+  getDoc,
   getDocs,
   query,
   where,
@@ -321,6 +322,35 @@ export function subscribeQuizSessionsRealtime(
   );
 
   return unsubscribe;
+}
+
+/**
+ * Ambil satu dokumen kuis lengkap. Portal siswa memakai ini supaya cukup membaca
+ * dokumen yang dikerjakan, bukan mengunduh seluruh koleksi quizzes (berisi soal &
+ * aset base64). Setiap dokumen terhitung 1 read, jadi 1 read vs N read.
+ */
+export async function loadQuizById(quizId: string): Promise<Quiz | null> {
+  try {
+    const snapshot = await getDoc(doc(db, 'quizzes', quizId));
+    return snapshot.exists() ? (snapshot.data() as Quiz) : null;
+  } catch (err) {
+    console.error('[Firebase] Error loading quiz by id:', err);
+    throw err instanceof Error ? err : new Error(String(err));
+  }
+}
+
+/** Cari kuis lewat kode PIN-nya (fallback bila PIN bukan kode sesi guru). */
+export async function findQuizByCode(code: string): Promise<Quiz | null> {
+  try {
+    const snapshot = await getDocs(
+      query(collection(db, 'quizzes'), where('code', '==', code), limit(1))
+    );
+    if (snapshot.empty) return null;
+    return snapshot.docs[0].data() as Quiz;
+  } catch (err) {
+    console.error('[Firebase] Error looking up quiz by code:', err);
+    throw err instanceof Error ? err : new Error(String(err));
+  }
 }
 
 /**

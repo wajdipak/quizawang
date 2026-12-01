@@ -134,10 +134,8 @@ export default function App() {
     if (urlCode) {
       setIsStudentLinkMode(true);
       setActiveTab('ruang-siswa');
-      const found = loadStoredQuizzes().find(
-        (q) => q.code.toUpperCase() === urlCode.toUpperCase()
-      );
-      if (found) setStudentActiveQuiz(found);
+      // Kuis dari tautan tidak diambil dari cache localStorage: portal siswa
+      // selalu membaca dokumen terbaru dari server (lihat efek resolve di bawah).
     } else if (autostart) {
       setActiveTab('beranda');
     }
@@ -477,7 +475,7 @@ export default function App() {
         <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-9 pb-16">
           <StudentQuizRoom
             initialQuiz={studentActiveQuiz}
-            availableQuizzes={quizzes}
+            availableQuizzes={[]}
             sessions={quizSessions}
             readError={syncError}
             onSubmissionComplete={handleSubmissionComplete}
@@ -568,7 +566,7 @@ export default function App() {
         <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-9 pb-16">
           <StudentQuizRoom
             initialQuiz={studentActiveQuiz}
-            availableQuizzes={quizzes.filter((q) => q.isActive)}
+            availableQuizzes={[]}
             sessions={quizSessions}
             readError={syncError}
             onSubmissionComplete={handleSubmissionComplete}

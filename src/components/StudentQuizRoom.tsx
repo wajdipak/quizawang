@@ -64,6 +64,32 @@ export const StudentQuizRoom: React.FC<Props> = ({
     }
   }, [initialQuiz]);
 
+  // Satu pintu pencarian kuis untuk PIN, kode kuis, dan daftar sesi.
+  // Mode siswa (isStandaloneExam) selalu membaca dokumen dari server agar soal
+  // yang dikerjakan tidak pernah versi usang; cache localStorage hanya dipakai
+  // pada simulasi guru di dalam aplikasi. Melempar error Firestore ke pemanggil.
+  const resolveQuiz = async (
+    lookup: { quizId: string } | { code: string }
+  ): Promise<Quiz | null> => {
+    if (!isStandaloneExam) {
+      const stored = loadStoredQuizzes();
+      const cached = 'quizId' in lookup
+        ? availableQuizzes.find((q) => q.id === lookup.quizId) ||
+          stored.find((q) => q.id === lookup.quizId)
+        : availableQuizzes.find((q) => q.code.toUpperCase() === lookup.code) ||
+          stored.find((q) => q.code.toUpperCase() === lookup.code);
+      if (cached) return cached;
+
+      const initialMatches = initialQuiz &&
+        ('quizId' in lookup
+          ? initialQuiz.id === lookup.quizId
+          : initialQuiz.code.toUpperCase() === lookup.code);
+      if (initialMatches) return initialQuiz || null;
+    }
+
+    return 'quizId' in lookup ? loadQuizById(lookup.quizId) : findQuizByCode(lookup.code);
+  };
+
   const handleSelectQuizByPin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
@@ -74,111 +100,61 @@ export const StudentQuizRoom: React.FC<Props> = ({
       return;
     }
 
-    // 1. Check if PIN matches an active teacher session. Cari di daftar sesi yang
-    // sudah ada lebih dulu, lalu query dokumen sesi langsung (bukan unduh seluruh
-    // koleksi) supaya ringan dan tetap jalan walau listener belum siap.
-    let matchedSession = sessions.find((s) => s.code.toUpperCase() === cleanPin) || null;
-    if (!matchedSession) {
-      setIsCheckingPin(true);
-      try {
-        matchedSession = await findQuizSessionByCode(cleanPin);
-      } catch (err) {
-        console.error('[StudentQuizRoom] PIN lookup failed:', err);
-        setErrorMessage(`Tidak bisa memeriksa kode PIN ke server: ${describeFirestoreReadError(err)}`);
-        return;
-      } finally {
-        setIsCheckingPin(false);
-      }
-    }
+    setIsCheckingPin(true);
+    try {
+      // 1. PIN bisa berupa kode sesi guru (query 1 dokumen, bukan unduh koleksi).
+      const session =
+        sessions.find((s) => s.code.toUpperCase() === cleanPin) ||
+        (await findQuizSessionByCode(cleanPin));
 
-    if (matchedSession) {
-      const session = matchedSession;
-      const localQuiz = availableQuizzes.find((q) => q.id === session.quizId) ||
-        loadStoredQuizzes().find((q) => q.id === session.quizId) ||
-        initialQuiz;
-      if (localQuiz) {
-        setActiveSession(session);
-        setActiveQuiz(localQuiz);
-        return;
-      }
-
-      // Siswa tidak mengunduh seluruh koleksi quizzes, jadi kuis sesi ini
-      // diambil dari server: 1 read, bukan N read.
-      setIsCheckingPin(true);
-      try {
-        const serverQuiz = await loadQuizById(session.quizId);
-        if (serverQuiz) {
-          setActiveSession(session);
-          setActiveQuiz(serverQuiz);
+      if (session) {
+        const quiz = await resolveQuiz({ quizId: session.quizId });
+        if (!quiz) {
+          setErrorMessage('Kuis untuk sesi ini tidak ditemukan di server.');
           return;
         }
-      } catch (err) {
-        console.error('[StudentQuizRoom] Quiz load failed:', err);
-        setErrorMessage(`Tidak bisa memuat kuis dari server: ${describeFirestoreReadError(err)}`);
+        setActiveSession(session);
+        setActiveQuiz(quiz);
         return;
-      } finally {
-        setIsCheckingPin(false);
       }
-    }
 
-    // 2. Fallback to direct quiz code
-    let matched = availableQuizzes.find(
-      (q) => q.code.toUpperCase() === cleanPin
-    ) || loadStoredQuizzes().find(
-      (q) => q.code.toUpperCase() === cleanPin
-    );
-
-    if (!matched) {
-      setIsCheckingPin(true);
-      try {
-        matched = (await findQuizByCode(cleanPin)) || undefined;
-      } catch (err) {
-        console.error('[StudentQuizRoom] Quiz code lookup failed:', err);
-        setErrorMessage(`Tidak bisa memeriksa kode PIN ke server: ${describeFirestoreReadError(err)}`);
+      // 2. Fallback: PIN adalah kode kuis itu sendiri.
+      const matched = await resolveQuiz({ code: cleanPin });
+      if (!matched) {
+        setErrorMessage(
+          readError
+            ? `Kode PIN "${cleanPin}" belum bisa diperiksa: ${readError}`
+            : `Kode PIN "${cleanPin}" tidak ditemukan atau kuis belum diaktifkan guru.`
+        );
         return;
-      } finally {
-        setIsCheckingPin(false);
       }
-    }
 
-    if (!matched) {
-      setErrorMessage(
-        readError
-          ? `Kode PIN "${cleanPin}" belum bisa diperiksa: ${readError}`
-          : `Kode PIN "${cleanPin}" tidak ditemukan atau kuis belum diaktifkan guru.`
-      );
-      return;
-    }
+      if (!matched.questions || matched.questions.length === 0) {
+        setErrorMessage('Kuis ini belum memiliki butir soal.');
+        return;
+      }
 
-    if (!matched.questions || matched.questions.length === 0) {
-      setErrorMessage('Kuis ini belum memiliki butir soal.');
-      return;
+      setActiveQuiz(matched);
+    } catch (err) {
+      console.error('[StudentQuizRoom] PIN lookup failed:', err);
+      setErrorMessage(`Tidak bisa memeriksa kode PIN ke server: ${describeFirestoreReadError(err)}`);
+    } finally {
+      setIsCheckingPin(false);
     }
-
-    setActiveQuiz(matched);
   };
 
   // Buka kuis dari daftar sesi yang sedang berjalan (1 read dokumen kuis).
   const handleOpenSession = async (session: QuizSession) => {
     setErrorMessage(null);
-    const localQuiz = availableQuizzes.find((q) => q.id === session.quizId) ||
-      loadStoredQuizzes().find((q) => q.id === session.quizId) ||
-      initialQuiz;
-    if (localQuiz) {
-      setActiveSession(session);
-      setActiveQuiz(localQuiz);
-      return;
-    }
-
     setIsCheckingPin(true);
     try {
-      const serverQuiz = await loadQuizById(session.quizId);
-      if (!serverQuiz) {
+      const quiz = await resolveQuiz({ quizId: session.quizId });
+      if (!quiz) {
         setErrorMessage('Kuis untuk sesi ini tidak ditemukan di server.');
         return;
       }
       setActiveSession(session);
-      setActiveQuiz(serverQuiz);
+      setActiveQuiz(quiz);
     } catch (err) {
       console.error('[StudentQuizRoom] Quiz load failed:', err);
       setErrorMessage(`Tidak bisa memuat kuis dari server: ${describeFirestoreReadError(err)}`);

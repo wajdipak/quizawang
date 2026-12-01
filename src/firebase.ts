@@ -1,13 +1,36 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  doc,
+  getDocFromServer
+} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 // Initialize Firebase App
 export const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 
-// CRITICAL: Initialize Firestore with custom databaseId if specified
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// CRITICAL: Initialize Firestore with custom databaseId if specified.
+// Cache lokal IndexedDB dipakai supaya aplikasi langsung menampilkan data terakhir
+// saat dibuka (tanpa menunggu unduhan penuh), lalu pembaruan server datang sebagai
+// delta. Tanpa ini setiap reload mengunduh ulang seluruh koleksi.
+function createFirestore() {
+  const settings = {
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+  };
+  try {
+    return initializeFirestore(app, settings, firebaseConfig.firestoreDatabaseId);
+  } catch (err) {
+    // Sudah diinisialisasi (mis. hot reload): pakai instance yang ada.
+    console.debug('[Firebase] Firestore already initialized, reusing instance:', err);
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createFirestore();
 export const auth = getAuth(app);
 
 export enum OperationType {

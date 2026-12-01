@@ -27,6 +27,24 @@ function sanitizeForFirestore<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj));
 }
 
+/**
+ * Catat sekali waktu tunggu sampai snapshot pertama tiba. Ini mengukur bagian
+ * jaringan, yang tidak bisa diukur dari benchmark lokal: kalau angkanya besar,
+ * kelambatan ada di unduhan dokumen (payload kuis berisi aset base64), bukan di
+ * pemrosesan CPU.
+ */
+function createFirstSnapshotLogger(label: string) {
+  const subscribedAt = performance.now();
+  let logged = false;
+  return (size: number) => {
+    if (logged) return;
+    logged = true;
+    console.info(
+      `[Firebase] ${label}: snapshot pertama ${Math.round(performance.now() - subscribedAt)} ms, ${size} dokumen`
+    );
+  };
+}
+
 /** Pesan yang bisa dibaca siswa/guru saat Firestore menolak pembacaan. */
 export function describeFirestoreReadError(err: unknown): string {
   const message = err instanceof Error ? err.message : String(err);
@@ -82,11 +100,13 @@ export function subscribeQuizzesRealtime(
   const colRef = collection(db, collectionPath);
 
   updateSyncState({ isSyncing: true });
+  const logFirstSnapshot = createFirstSnapshotLogger('quizzes');
 
   const unsubscribe = onSnapshot(
     colRef,
     async (snapshot) => {
       try {
+        logFirstSnapshot(snapshot.size);
         if (snapshot.empty) {
           // If Firestore is empty, seed from localStorage or initial quizzes
           const local = loadStoredQuizzes();
@@ -145,11 +165,13 @@ export function subscribeSubmissionsRealtime(
   const colRef = collection(db, collectionPath);
 
   updateSyncState({ isSyncing: true });
+  const logFirstSnapshot = createFirstSnapshotLogger('submissions');
 
   const unsubscribe = onSnapshot(
     colRef,
     async (snapshot) => {
       try {
+        logFirstSnapshot(snapshot.size);
         if (snapshot.empty) {
           // If Firestore is empty, seed from local submissions
           const local = loadStoredSubmissions();
@@ -190,7 +212,6 @@ export function subscribeSubmissionsRealtime(
       console.error('[Firebase] Submissions onSnapshot error:', err);
       updateSyncState({ isConnected: false, isSyncing: false, error: err.message });
       onError?.(err);
-      handleFirestoreError(err, OperationType.GET, collectionPath);
     }
   );
 
@@ -298,11 +319,13 @@ export function subscribeQuizSessionsRealtime(
 ): () => void {
   const collectionPath = 'quiz_sessions';
   const colRef = collection(db, collectionPath);
+  const logFirstSnapshot = createFirstSnapshotLogger('quiz_sessions');
 
   const unsubscribe = onSnapshot(
     colRef,
     (snapshot) => {
       try {
+        logFirstSnapshot(snapshot.size);
         const items: QuizSession[] = [];
         snapshot.forEach((docSnap) => {
           items.push(docSnap.data() as QuizSession);

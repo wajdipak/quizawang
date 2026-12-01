@@ -11,7 +11,7 @@ import {
 import { Quiz, QuizSession, StudentSubmission } from '../types/quiz.js';
 import { StudentExamPortal } from './StudentExamPortal.js';
 import { StudentWaitingRoom } from './StudentWaitingRoom.js';
-import { subscribeQuizSessionsRealtime } from '../services/firebaseSync.js';
+import { findQuizSessionByCode, describeFirestoreReadError } from '../services/firebaseSync.js';
 import { loadStoredQuizzes } from '../utils/storage.js';
 
 interface Props {
@@ -20,6 +20,10 @@ interface Props {
   onSubmissionComplete: (submission: StudentSubmission) => void;
   onBackToHome: () => void;
   isStandaloneExam?: boolean;
+  /** Sesi kuis dari satu listener di level App (tidak ada listener tambahan di sini). */
+  sessions?: QuizSession[];
+  /** Pesan koneksi/kuota yang sebenarnya dari Firestore, bila ada. */
+  readError?: string | null;
 }
 
 export const StudentQuizRoom: React.FC<Props> = ({
@@ -27,27 +31,26 @@ export const StudentQuizRoom: React.FC<Props> = ({
   availableQuizzes,
   onSubmissionComplete,
   onBackToHome,
-  isStandaloneExam = false
+  isStandaloneExam = false,
+  sessions = [],
+  readError = null
 }) => {
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(initialQuiz || null);
   const [activeSession, setActiveSession] = useState<QuizSession | null>(null);
-  const [allSessions, setAllSessions] = useState<QuizSession[]>([]);
   const [pinInput, setPinInput] = useState(initialQuiz?.code || '');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isCheckingPin, setIsCheckingPin] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = subscribeQuizSessionsRealtime((sessions) => {
-      setAllSessions(sessions);
-      if (initialQuiz) {
-        // Check if initialQuiz matches a session code
-        const matched = sessions.find((s) => s.quizId === initialQuiz.id || s.code.toUpperCase() === initialQuiz.code.toUpperCase());
-        if (matched) {
-          setActiveSession(matched);
-        }
-      }
-    });
-    return unsubscribe;
-  }, [initialQuiz]);
+    if (!initialQuiz) return;
+    // Check if initialQuiz matches a session code
+    const matched = sessions.find(
+      (s) => s.quizId === initialQuiz.id || s.code.toUpperCase() === initialQuiz.code.toUpperCase()
+    );
+    if (matched) {
+      setActiveSession(matched);
+    }
+  }, [sessions, initialQuiz]);
 
   useEffect(() => {
     if (initialQuiz) {
@@ -56,7 +59,7 @@ export const StudentQuizRoom: React.FC<Props> = ({
     }
   }, [initialQuiz]);
 
-  const handleSelectQuizByPin = (e: React.FormEvent) => {
+  const handleSelectQuizByPin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
@@ -66,14 +69,30 @@ export const StudentQuizRoom: React.FC<Props> = ({
       return;
     }
 
-    // 1. Check if PIN matches an active teacher session
-    const matchedSession = allSessions.find((s) => s.code.toUpperCase() === cleanPin);
+    // 1. Check if PIN matches an active teacher session. Cari di daftar sesi yang
+    // sudah ada lebih dulu, lalu query dokumen sesi langsung (bukan unduh seluruh
+    // koleksi) supaya ringan dan tetap jalan walau listener belum siap.
+    let matchedSession = sessions.find((s) => s.code.toUpperCase() === cleanPin) || null;
+    if (!matchedSession) {
+      setIsCheckingPin(true);
+      try {
+        matchedSession = await findQuizSessionByCode(cleanPin);
+      } catch (err) {
+        console.error('[StudentQuizRoom] PIN lookup failed:', err);
+        setErrorMessage(`Tidak bisa memeriksa kode PIN ke server: ${describeFirestoreReadError(err)}`);
+        return;
+      } finally {
+        setIsCheckingPin(false);
+      }
+    }
+
     if (matchedSession) {
-      const matchedQuiz = availableQuizzes.find((q) => q.id === matchedSession.quizId) ||
-        loadStoredQuizzes().find((q) => q.id === matchedSession.quizId) ||
+      const session = matchedSession;
+      const matchedQuiz = availableQuizzes.find((q) => q.id === session.quizId) ||
+        loadStoredQuizzes().find((q) => q.id === session.quizId) ||
         initialQuiz;
       if (matchedQuiz) {
-        setActiveSession(matchedSession);
+        setActiveSession(session);
         setActiveQuiz(matchedQuiz);
         return;
       }
@@ -87,7 +106,11 @@ export const StudentQuizRoom: React.FC<Props> = ({
     );
 
     if (!matched) {
-      setErrorMessage(`Kode PIN "${cleanPin}" tidak ditemukan atau kuis belum diaktifkan guru.`);
+      setErrorMessage(
+        readError
+          ? `Kode PIN "${cleanPin}" belum bisa diperiksa: ${readError}`
+          : `Kode PIN "${cleanPin}" tidak ditemukan atau kuis belum diaktifkan guru.`
+      );
       return;
     }
 
@@ -125,6 +148,7 @@ export const StudentQuizRoom: React.FC<Props> = ({
         <StudentWaitingRoom
           quiz={activeQuiz}
           session={activeSession}
+          sessions={sessions}
           availableQuizzes={availableQuizzes}
           onSubmissionComplete={onSubmissionComplete}
           onBackToHome={() => {
@@ -186,6 +210,13 @@ export const StudentQuizRoom: React.FC<Props> = ({
           </p>
         </div>
 
+        {readError && (
+          <div className="p-3.5 bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>Data kuis dari server belum termuat: {readError}</span>
+          </div>
+        )}
+
         {errorMessage && (
  <div className="p-3.5 rounded-2xl bg-rose-50  border border-rose-200  text-rose-700  text-xs text-center font-semibold flex items-center justify-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
@@ -218,9 +249,10 @@ export const StudentQuizRoom: React.FC<Props> = ({
           <div className="max-w-xs mx-auto pt-2">
             <button
               type="submit"
-              className="btn-ink w-full py-3.5 text-sm"
+              disabled={isCheckingPin}
+              className="btn-ink w-full py-3.5 text-sm disabled:opacity-60"
             >
-              <span>Masuk Ruang Ujian</span>
+              <span>{isCheckingPin ? 'Memeriksa PIN…' : 'Masuk Ruang Ujian'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

@@ -70,8 +70,14 @@ export const TeacherLiveSessionModal: React.FC<Props> = ({
       isExamStarted: started
     };
     setCurrentSession(updated);
-    await saveQuizSessionToFirebase(updated);
-    setIsUpdating(false);
+    try {
+      await saveQuizSessionToFirebase(updated);
+    } catch (err) {
+      console.error('[Firebase] Failed to update session status:', err);
+      alert('Status ujian gagal dikirim ke server. Periksa koneksi/kuota Firestore, lalu coba lagi.');
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   const handleSaveSchedule = async (e: React.FormEvent) => {
@@ -82,9 +88,15 @@ export const TeacherLiveSessionModal: React.FC<Props> = ({
       scheduledStartTime: scheduledTime ? new Date(scheduledTime).toISOString() : null
     };
     setCurrentSession(updated);
-    await saveQuizSessionToFirebase(updated);
-    setIsUpdating(false);
-    alert('Jadwal mulai kuis berhasil disimpan!');
+    try {
+      await saveQuizSessionToFirebase(updated);
+      alert('Jadwal mulai kuis berhasil disimpan!');
+    } catch (err) {
+      console.error('[Firebase] Failed to save session schedule:', err);
+      alert('Jadwal gagal disimpan ke server. Periksa koneksi/kuota Firestore, lalu coba lagi.');
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   // Filter submissions for this specific session or quiz code

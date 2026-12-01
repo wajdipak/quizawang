@@ -10,7 +10,6 @@ import {
   Radio
 } from 'lucide-react';
 import { Quiz, QuizSession, StudentSubmission } from '../types/quiz.js';
-import { subscribeQuizSessionsRealtime } from '../services/firebaseSync.js';
 import { StudentExamPortal } from './StudentExamPortal.js';
 
 interface Props {
@@ -20,6 +19,8 @@ interface Props {
   onSubmissionComplete: (submission: StudentSubmission) => void;
   onBackToHome: () => void;
   isStandaloneExam?: boolean;
+  /** Sesi kuis dari satu listener di level App (tidak ada listener tambahan di sini). */
+  sessions?: QuizSession[];
 }
 
 export const StudentWaitingRoom: React.FC<Props> = ({
@@ -28,21 +29,22 @@ export const StudentWaitingRoom: React.FC<Props> = ({
   availableQuizzes,
   onSubmissionComplete,
   onBackToHome,
-  isStandaloneExam = false
+  isStandaloneExam = false,
+  sessions = []
 }) => {
   const [session, setSession] = useState<QuizSession>(initialSession);
   const [countdownText, setCountdownText] = useState<string>('');
 
-  // Subscribe to real-time session updates so that when teacher clicks "Mulai Ujian", session.isExamStarted becomes true instantly!
+  // Ambil pembaruan sesi dari listener App supaya tombol "Mulai Ujian" guru
+  // langsung terasa tanpa listener quiz_sessions tambahan per siswa.
   useEffect(() => {
-    const unsubscribe = subscribeQuizSessionsRealtime((sessions) => {
-      const found = sessions.find((s) => s.id === initialSession.id || s.code.toUpperCase() === initialSession.code.toUpperCase());
-      if (found) {
-        setSession(found);
-      }
-    });
-    return unsubscribe;
-  }, [initialSession.id, initialSession.code]);
+    const found = sessions.find(
+      (s) => s.id === initialSession.id || s.code.toUpperCase() === initialSession.code.toUpperCase()
+    );
+    if (found) {
+      setSession(found);
+    }
+  }, [sessions, initialSession.id, initialSession.code]);
 
   // Check scheduled start time countdown if set
   useEffect(() => {

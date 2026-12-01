@@ -181,7 +181,10 @@ export const StudentExamPortal: React.FC<Props> = ({
           { name: studentName.trim(), class: studentClass.trim(), nis: studentNis.trim() }
         ]
       };
-      saveQuizSessionToFirebase(updatedSession);
+      saveQuizSessionToFirebase(updatedSession).catch((err) => {
+        // Daftar siswa di ruang kontrol guru hanya info tambahan; jangan ganggu ujian.
+        console.error('[Firebase] Failed to track student in session:', err);
+      });
     }
     
     if (soundEnabled) {

@@ -5,6 +5,9 @@ import {
   deleteDoc,
   onSnapshot,
   getDocs,
+  query,
+  where,
+  limit,
   writeBatch
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase.js';
@@ -21,6 +24,21 @@ import {
 // Helper to remove undefined keys so Firestore doesn't reject writes
 function sanitizeForFirestore<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj));
+}
+
+/** Pesan yang bisa dibaca siswa/guru saat Firestore menolak pembacaan. */
+export function describeFirestoreReadError(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (/quota|429|resource-exhausted/i.test(message)) {
+    return 'kuota baca server kuis habis. Hubungi guru/admin untuk mengaktifkan kuota, lalu coba lagi nanti.';
+  }
+  if (/permission-denied|insufficient permissions/i.test(message)) {
+    return 'akun/perangkat ini tidak punya izin membaca data kuis di server.';
+  }
+  if (/offline|unavailable|network|failed to get documents/i.test(message)) {
+    return 'koneksi ke server kuis terputus. Periksa jaringan lalu coba lagi.';
+  }
+  return 'server kuis tidak bisa dihubungi saat ini. Coba lagi beberapa saat lagi.';
 }
 
 export interface FirebaseSyncState {
@@ -108,7 +126,6 @@ export function subscribeQuizzesRealtime(
       console.error('[Firebase] Quizzes onSnapshot error:', err);
       updateSyncState({ isConnected: false, isSyncing: false, error: err.message });
       onError?.(err);
-      handleFirestoreError(err, OperationType.GET, collectionPath);
     }
   );
 
@@ -298,6 +315,7 @@ export function subscribeQuizSessionsRealtime(
     },
     (err) => {
       console.error('[Firebase] Quiz_sessions onSnapshot error:', err);
+      updateSyncState({ isConnected: false, isSyncing: false, error: err.message });
       onError?.(err);
     }
   );
@@ -305,6 +323,28 @@ export function subscribeQuizSessionsRealtime(
   return unsubscribe;
 }
 
+/**
+ * Cari sesi kuis berdasarkan PIN tanpa mengunduh seluruh koleksi.
+ * Dipakai portal siswa supaya memasukkan PIN tidak butuh listener global.
+ */
+export async function findQuizSessionByCode(code: string): Promise<QuizSession | null> {
+  const collectionPath = 'quiz_sessions';
+  try {
+    const snapshot = await getDocs(
+      query(collection(db, collectionPath), where('code', '==', code), limit(1))
+    );
+    if (snapshot.empty) return null;
+    return snapshot.docs[0].data() as QuizSession;
+  } catch (err) {
+    console.error('[Firebase] Error looking up quiz session by code:', err);
+    throw err instanceof Error ? err : new Error(String(err));
+  }
+}
+
+/**
+ * Simpan sesi kuis. Error sengaja dilempar ke pemanggil: PIN hanya boleh
+ * ditampilkan ke guru kalau sesinya benar-benar tersimpan di server.
+ */
 export async function saveQuizSessionToFirebase(session: QuizSession): Promise<void> {
   const collectionPath = 'quiz_sessions';
   try {
@@ -312,6 +352,7 @@ export async function saveQuizSessionToFirebase(session: QuizSession): Promise<v
     await setDoc(docRef, sanitizeForFirestore(session), { merge: true });
   } catch (err) {
     console.error('[Firebase] Error saving quiz session:', err);
+    throw err instanceof Error ? err : new Error(String(err));
   }
 }
 

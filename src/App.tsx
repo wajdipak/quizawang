@@ -33,7 +33,8 @@ import {
   subscribeSubmissionsRealtime,
   subscribeQuizSessionsRealtime,
   saveQuizSessionToFirebase,
-  deleteQuizSessionFromFirebase
+  deleteQuizSessionFromFirebase,
+  describeFirestoreReadError
 } from './services/firebaseSync.js';
 import { TeacherLiveSessionModal } from './components/TeacherLiveSessionModal.js';
 import { QuizSession } from './types/quiz.js';
@@ -52,6 +53,21 @@ function describeQuizSaveError(err: unknown): string {
     return 'Kuis gagal disimpan ke server karena koneksi bermasalah. Kuis masih tersimpan di perangkat ini; coba simpan lagi saat jaringan pulih.';
   }
   return 'Kuis gagal disimpan ke server. Kuis masih tersimpan di perangkat ini; coba simpan lagi.';
+}
+
+/** Pesan yang bisa dibaca guru saat sesi/PIN gagal dibuat di Firestore. */
+function describeSessionSaveError(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (/permission-denied|insufficient permissions/i.test(message)) {
+    return 'PIN kuis gagal dibuat: akun ini tidak punya izin menulis sesi. Masuk dengan akun guru lalu coba lagi.';
+  }
+  if (/quota|429|resource-exhausted/i.test(message)) {
+    return 'PIN kuis gagal dibuat: kuota server Firestore habis. PIN tidak ditampilkan karena sesinya tidak tersimpan; coba lagi setelah kuota dipulihkan.';
+  }
+  if (/offline|unavailable|network/i.test(message)) {
+    return 'PIN kuis gagal dibuat karena koneksi bermasalah. PIN tidak ditampilkan karena sesinya tidak tersimpan; coba lagi saat jaringan pulih.';
+  }
+  return 'PIN kuis gagal dibuat karena sesinya tidak tersimpan di server. Coba buat sesi lagi.';
 }
 
 export default function App() {
@@ -81,6 +97,9 @@ export default function App() {
   const [editingQuiz, setEditingQuiz] = useState<Quiz | null>(null);
   // Pesan kegagalan simpan ke Firestore (dokumen terlalu besar, izin, atau koneksi).
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Pesan kegagalan baca Firestore (kuota, izin, atau koneksi) yang harus
+  // diketahui siswa/guru, bukan cuma dicatat di console.
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   const [shareOpen, setShareOpen] = useState(false);
   const [sharingQuiz, setSharingQuiz] = useState<Quiz | null>(null);
@@ -141,6 +160,7 @@ export default function App() {
 
     // 2. Real-time Firebase Firestore synchronizer for Quizzes
     const unsubQuizzes = subscribeQuizzesRealtime((syncedQuizzes) => {
+      setSyncError(null);
       setQuizzes(syncedQuizzes);
 
       // Keep the student link mode in sync when Firebase data arrives.
@@ -166,6 +186,8 @@ export default function App() {
       const updatedCats = Array.from(allCats);
       setCategories(updatedCats);
       saveStoredCategories(updatedCats);
+    }, (err) => {
+      setSyncError(describeFirestoreReadError(err));
     });
 
     // 3. Real-time Firebase Firestore synchronizer for Student Submissions.
@@ -178,9 +200,14 @@ export default function App() {
         });
 
     // 4. Real-time Firebase Firestore synchronizer for Quiz Sessions
-    const unsubSessions = subscribeQuizSessionsRealtime((syncedSessions) => {
-      setQuizSessions(syncedSessions);
-    });
+    const unsubSessions = subscribeQuizSessionsRealtime(
+      (syncedSessions) => {
+        setQuizSessions(syncedSessions);
+      },
+      (err) => {
+        setSyncError(describeFirestoreReadError(err));
+      }
+    );
 
     return () => {
       unsubQuizzes();
@@ -313,7 +340,13 @@ export default function App() {
         createdAt: new Date().toISOString(),
         settings
       };
-      await saveQuizSessionToFirebase(newSession);
+      try {
+        await saveQuizSessionToFirebase(newSession);
+      } catch (err) {
+        console.error('[Firebase] Failed to create quiz session:', err);
+        setSaveError(describeSessionSaveError(err));
+        return;
+      }
       setActiveLiveSession({ quiz, session: newSession });
     } else {
       setSelectedQuizForModeSelect(quiz);
@@ -411,6 +444,8 @@ export default function App() {
           <StudentQuizRoom
             initialQuiz={studentActiveQuiz}
             availableQuizzes={quizzes}
+            sessions={quizSessions}
+            readError={syncError}
             onSubmissionComplete={handleSubmissionComplete}
             isStandaloneExam={true}
             onBackToHome={() => {}}
@@ -500,6 +535,8 @@ export default function App() {
           <StudentQuizRoom
             initialQuiz={studentActiveQuiz}
             availableQuizzes={quizzes.filter((q) => q.isActive)}
+            sessions={quizSessions}
+            readError={syncError}
             onSubmissionComplete={handleSubmissionComplete}
             isStandaloneExam={true}
             onBackToHome={() => {}}
@@ -628,6 +665,8 @@ export default function App() {
               <StudentQuizRoom
                 initialQuiz={studentActiveQuiz}
                 availableQuizzes={quizzes.filter((q) => q.isActive)}
+                sessions={quizSessions}
+                readError={syncError}
                 onSubmissionComplete={handleSubmissionComplete}
                 isStandaloneExam={false}
                 onBackToHome={() => {
@@ -674,7 +713,13 @@ export default function App() {
               createdAt: new Date().toISOString(),
               settings
             };
-            await saveQuizSessionToFirebase(newSession);
+            try {
+              await saveQuizSessionToFirebase(newSession);
+            } catch (err) {
+              console.error('[Firebase] Failed to create quiz session:', err);
+              setSaveError(describeSessionSaveError(err));
+              return;
+            }
             setActiveLiveSession({ quiz: quizToRun, session: newSession });
           }}
         />

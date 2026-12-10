@@ -79,6 +79,9 @@ export interface Quiz {
   createdBy: string;
   isActive: boolean;
   categories: string[];
+  quizCategory?: string; // kategori tampilan di Manajemen Kuis Guru (satu kategori per kuis)
+  isArchived?: boolean; // true bila kuis ada di arsip
+  archivedAt?: string; // ISO date saat diarsipkan; kuis dihapus otomatis 6 bulan setelahnya
   materials?: QuizMaterial[]; // Multiple learning materials (text, pdfs, videos)
   materialContent?: string; // Legacy fallback
   materialType?: 'text' | 'pdf' | 'ppt' | 'youtube' | 'gslides' | 'image';

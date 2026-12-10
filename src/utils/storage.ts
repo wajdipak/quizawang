@@ -3,6 +3,27 @@ import { Quiz, StudentSubmission } from '../types/quiz.js';
 const QUIZZES_STORAGE_KEY = 'awang_long_quizzes_v2';
 const SUBMISSIONS_STORAGE_KEY = 'awang_long_submissions_v2';
 const CATEGORIES_STORAGE_KEY = 'awang_long_categories_v2';
+const CATEGORY_COLORS_STORAGE_KEY = 'awang_long_category_colors_v2';
+
+/** Warna aksen yang bisa dipilih guru untuk tiap kategori kuis. */
+export const CATEGORY_COLOR_PALETTE: string[] = [
+  '#c2410c',
+  '#15803d',
+  '#1d4ed8',
+  '#7e22ce',
+  '#b91c1c',
+  '#0f766e',
+  '#a16207',
+  '#be185d'
+];
+
+/** Warna kategori: warna pilihan guru, atau warna tetap dari nama kategori. */
+export function getCategoryColor(name: string, colors: Record<string, string>): string {
+  if (colors[name]) return colors[name];
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) % 1000000;
+  return CATEGORY_COLOR_PALETTE[hash % CATEGORY_COLOR_PALETTE.length];
+}
 
 export const DEFAULT_GLOBAL_CATEGORIES: string[] = [
   'Sejarah & Tokoh',
@@ -79,5 +100,24 @@ export function saveStoredCategories(categories: string[]): void {
     localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories));
   } catch (e) {
     console.error('Failed to save categories to localStorage', e);
+  }
+}
+
+export function loadStoredCategoryColors(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(CATEGORY_COLORS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveStoredCategoryColors(colors: Record<string, string>): void {
+  try {
+    localStorage.setItem(CATEGORY_COLORS_STORAGE_KEY, JSON.stringify(colors));
+  } catch (e) {
+    console.error('Failed to save category colors to localStorage', e);
   }
 }

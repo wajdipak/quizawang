@@ -1044,6 +1044,10 @@ export const QuizEditorModal: React.FC<Props> = ({
       createdBy: initialQuiz?.createdBy || 'Guru Awang Long',
       isActive: initialQuiz?.isActive !== undefined ? initialQuiz.isActive : true,
       categories: categories.length > 0 ? categories : ['Umum'],
+      // Pertahankan kategori tampilan dan status arsip saat kuis diedit.
+      quizCategory: initialQuiz?.quizCategory,
+      isArchived: initialQuiz?.isArchived,
+      archivedAt: initialQuiz?.archivedAt,
       materials,
       materialContent: materials.find((m) => m.type === 'text')?.content || '',
       materialType: materials[0]?.type || 'text',

@@ -21,8 +21,11 @@ import {
   loadStoredSubmissions,
   saveStoredSubmissions,
   loadStoredCategories,
-  saveStoredCategories
+  saveStoredCategories,
+  loadStoredCategoryColors,
+  saveStoredCategoryColors
 } from './utils/storage.js';
+import { isArchiveExpired } from './utils/quizArchive.js';
 import { readInitialExamParams } from './utils/examParams.js';
 import {
   saveQuizToFirebase,
@@ -93,6 +96,9 @@ export default function App() {
   const [categories, setCategories] = useState<string[]>([]);
   const categoriesRef = useRef(categories);
   categoriesRef.current = categories;
+  const [categoryColors, setCategoryColors] = useState<Record<string, string>>(() => loadStoredCategoryColors());
+  // Id kuis arsip yang sudah dicoba dihapus otomatis di sesi ini, agar tidak berulang-ulang.
+  const purgedArchiveIds = useRef<Set<string>>(new Set());
   const [activeTab, setActiveTab] = useState<NavTab>('beranda');
 
   // Modals & Active selections
@@ -286,12 +292,86 @@ export default function App() {
     }
   };
 
-  const handleAddNewCategory = (newCat: string) => {
+  const handleAddNewCategory = (newCat: string, color?: string) => {
     setCategories((prev) => {
       if (prev.includes(newCat)) return prev;
       const updated = [...prev, newCat];
       saveStoredCategories(updated);
       return updated;
+    });
+    if (color) {
+      setCategoryColors((prev) => {
+        const updated = { ...prev, [newCat]: color };
+        saveStoredCategoryColors(updated);
+        return updated;
+      });
+    }
+  };
+
+  const handleSetCategoryColor = (category: string, color: string) => {
+    setCategoryColors((prev) => {
+      const updated = { ...prev, [category]: color };
+      saveStoredCategoryColors(updated);
+      return updated;
+    });
+  };
+
+  const handleRemoveCategory = (category: string) => {
+    setCategories((prev) => {
+      const updated = prev.filter((c) => c !== category);
+      saveStoredCategories(updated);
+      return updated;
+    });
+    setCategoryColors((prev) => {
+      if (!(category in prev)) return prev;
+      const updated = { ...prev };
+      delete updated[category];
+      saveStoredCategoryColors(updated);
+      return updated;
+    });
+  };
+
+  // Simpan perubahan ringan pada kuis (kategori / arsip) ke cache lokal dan Firestore.
+  const handleUpdateQuiz = async (updated: Quiz) => {
+    setQuizzes((prev) => {
+      const exists = prev.some((q) => q.id === updated.id);
+      const next = exists ? prev.map((q) => (q.id === updated.id ? updated : q)) : [updated, ...prev];
+      saveStoredQuizzes(next);
+      return next;
+    });
+
+    try {
+      await saveQuizToFirebase(updated);
+      setSaveError(null);
+    } catch (err) {
+      console.error('[Firebase] Failed to update quiz:', err);
+      setSaveError(describeQuizSaveError(err));
+    }
+  };
+
+  const handleSetQuizCategory = (quiz: Quiz, category: string | null) => {
+    void handleUpdateQuiz({
+      ...quiz,
+      quizCategory: category || '',
+      updatedAt: new Date().toISOString()
+    });
+  };
+
+  const handleArchiveQuiz = (quiz: Quiz) => {
+    void handleUpdateQuiz({
+      ...quiz,
+      isArchived: true,
+      archivedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    });
+  };
+
+  const handleRestoreQuiz = (quiz: Quiz) => {
+    void handleUpdateQuiz({
+      ...quiz,
+      isArchived: false,
+      archivedAt: '',
+      updatedAt: new Date().toISOString()
     });
   };
 
@@ -326,6 +406,19 @@ export default function App() {
       console.error('[Firebase] Failed to delete quiz:', err);
     }
   };
+
+  // Arsip: kuis yang sudah 6 bulan di arsip dihapus permanen dari Firestore.
+  // Pembersihan berjalan saat guru membuka aplikasi (tidak ada server terjadwal).
+  useEffect(() => {
+    if (isStudentMode) return;
+    const expired = quizzes.filter((q) => isArchiveExpired(q) && !purgedArchiveIds.current.has(q.id));
+    if (expired.length === 0) return;
+    expired.forEach((q) => {
+      purgedArchiveIds.current.add(q.id);
+      console.info('[Arsip] Menghapus kuis arsip yang sudah lewat 6 bulan:', q.id, q.title);
+      void handleDeleteQuiz(q.id);
+    });
+  }, [quizzes, isStudentMode]);
 
   const handleDeleteSession = async (sessionId: string) => {
     setQuizSessions((prev) => prev.filter((s) => s.id !== sessionId));
@@ -672,6 +765,8 @@ export default function App() {
                 quizzes={quizzes}
                 submissions={submissions}
                 quizSessions={quizSessions}
+                categories={categories}
+                categoryColors={categoryColors}
                 onCreateNew={handleOpenCreateNew}
                 onOpenFileUpload={() => setFileUploadOpen(true)}
                 onEditQuiz={handleOpenEditQuiz}
@@ -681,6 +776,12 @@ export default function App() {
                 onViewSubmissions={handleViewAnalyticsForQuiz}
                 onManageSession={handleManageSession}
                 onDeleteSession={handleDeleteSession}
+                onAddCategory={handleAddNewCategory}
+                onSetCategoryColor={handleSetCategoryColor}
+                onRemoveCategory={handleRemoveCategory}
+                onSetQuizCategory={handleSetQuizCategory}
+                onArchiveQuiz={handleArchiveQuiz}
+                onRestoreQuiz={handleRestoreQuiz}
               />
             )}
 
@@ -696,7 +797,7 @@ export default function App() {
             {activeTab === 'ruang-siswa' && (
               <StudentQuizRoom
                 initialQuiz={studentActiveQuiz}
-                availableQuizzes={quizzes.filter((q) => q.isActive)}
+                availableQuizzes={quizzes.filter((q) => q.isActive && !q.isArchived)}
                 sessions={quizSessions}
                 readError={syncError}
                 onSubmissionComplete={handleSubmissionComplete}

@@ -36,6 +36,13 @@ service cloud.firestore {
         && data.score is number;
     }
 
+    // Daftar kategori kuis guru + warna aksen, satu dokumen untuk semua perangkat.
+    match /settings/{docId} {
+      allow read: if isValidId(docId);
+      allow create, update: if isTeacher() && isValidId(docId) && request.resource.data.categories is list;
+      allow delete: if isTeacher() && isValidId(docId);
+    }
+
     match /quizzes/{quizId} {
       // Dibaca siswa tanpa login karena portal ujian memuat soal dari sini.
       allow get: if isValidId(quizId);

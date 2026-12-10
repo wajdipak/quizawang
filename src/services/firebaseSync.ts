@@ -244,6 +244,24 @@ export async function saveQuizToFirebase(quiz: Quiz): Promise<void> {
 }
 
 /**
+ * Update hanya beberapa field kuis di Firestore. Dipakai untuk perubahan ringan
+ * (kategori tampilan, arsip) supaya dokumen kuis penuh berisi aset base64 tidak
+ * dikirim ulang setiap kali.
+ */
+export async function updateQuizFieldsInFirebase(quizId: string, fields: Partial<Quiz>): Promise<void> {
+  const collectionPath = 'quizzes';
+  try {
+    updateSyncState({ isSyncing: true });
+    const docRef = doc(db, collectionPath, quizId);
+    await setDoc(docRef, sanitizeForFirestore(fields), { merge: true });
+    updateSyncState({ isSyncing: false, lastSyncedAt: new Date(), error: null });
+  } catch (err) {
+    updateSyncState({ isSyncing: false, error: err instanceof Error ? err.message : String(err) });
+    throw err instanceof Error ? err : new Error(String(err));
+  }
+}
+
+/**
  * Delete a Quiz from Firestore in real-time.
  */
 export async function deleteQuizFromFirebase(quizId: string): Promise<void> {
@@ -261,6 +279,59 @@ export async function deleteQuizFromFirebase(quizId: string): Promise<void> {
   } catch (err) {
     updateSyncState({ isSyncing: false, error: err instanceof Error ? err.message : String(err) });
     handleFirestoreError(err, OperationType.DELETE, `${collectionPath}/${quizId}`);
+  }
+}
+
+/** Daftar kategori kuis guru dan warna aksennya, tersimpan satu dokumen di Firestore. */
+export interface QuizCategorySettings {
+  categories: string[];
+  colors: Record<string, string>;
+}
+
+const CATEGORY_SETTINGS_COLLECTION = 'settings';
+const CATEGORY_SETTINGS_DOC_ID = 'quiz_categories';
+
+/** Ikuti perubahan daftar kategori & warna dari server, supaya sama di semua perangkat. */
+export function subscribeQuizCategorySettings(
+  onUpdate: (settings: QuizCategorySettings) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const docRef = doc(db, CATEGORY_SETTINGS_COLLECTION, CATEGORY_SETTINGS_DOC_ID);
+
+  const unsubscribe = onSnapshot(
+    docRef,
+    (snapshot) => {
+      if (!snapshot.exists()) return;
+      const data = snapshot.data();
+      onUpdate({
+        categories: Array.isArray(data.categories) ? (data.categories as string[]) : [],
+        colors:
+          data.colors && typeof data.colors === 'object' && !Array.isArray(data.colors)
+            ? (data.colors as Record<string, string>)
+            : {}
+      });
+    },
+    (err) => {
+      console.error('[Firebase] Quiz category settings onSnapshot error:', err);
+      onError?.(err);
+    }
+  );
+
+  return unsubscribe;
+}
+
+/** Simpan daftar kategori & warna ke Firestore; error dilempar ke pemanggil. */
+export async function saveQuizCategorySettings(settings: QuizCategorySettings): Promise<void> {
+  const docRef = doc(db, CATEGORY_SETTINGS_COLLECTION, CATEGORY_SETTINGS_DOC_ID);
+  try {
+    await setDoc(
+      docRef,
+      sanitizeForFirestore({ ...settings, updatedAt: new Date().toISOString() }),
+      { merge: true }
+    );
+  } catch (err) {
+    console.error('[Firebase] Error saving quiz category settings:', err);
+    throw err instanceof Error ? err : new Error(String(err));
   }
 }
 

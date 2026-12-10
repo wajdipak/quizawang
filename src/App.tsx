@@ -40,6 +40,9 @@ import {
   findQuizByCode,
   saveQuizSessionToFirebase,
   deleteQuizSessionFromFirebase,
+  subscribeQuizCategorySettings,
+  saveQuizCategorySettings,
+  updateQuizFieldsInFirebase,
   describeFirestoreReadError
 } from './services/firebaseSync.js';
 import { TeacherLiveSessionModal } from './components/TeacherLiveSessionModal.js';
@@ -94,8 +97,6 @@ export default function App() {
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [submissions, setSubmissions] = useState<StudentSubmission[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
-  const categoriesRef = useRef(categories);
-  categoriesRef.current = categories;
   const [categoryColors, setCategoryColors] = useState<Record<string, string>>(() => loadStoredCategoryColors());
   // Id kuis arsip yang sudah dicoba dihapus otomatis di sesi ini, agar tidak berulang-ulang.
   const purgedArchiveIds = useRef<Set<string>>(new Set());
@@ -215,18 +216,23 @@ export default function App() {
         );
         if (found) setStudentActiveQuiz(found);
       }
-
-      // Derive and sync categories from the current stored categories.
-      const allCats = new Set(categoriesRef.current);
-      syncedQuizzes.forEach((q) => {
-        if (q.categories) q.categories.forEach((c) => allCats.add(c));
-      });
-      const updatedCats = Array.from(allCats);
-      setCategories(updatedCats);
-      saveStoredCategories(updatedCats);
     }, (err) => {
       setSyncError(describeFirestoreReadError(err));
     });
+
+    // 2b. Daftar kategori kuis + warna aksen dari Firestore: sama di semua perangkat.
+    // Cache localStorage hanya dipakai untuk tampilan awal sebelum server menjawab.
+    const unsubCategorySettings = isStudentMode
+      ? () => {}
+      : subscribeQuizCategorySettings(
+          (settings) => {
+            setCategories(settings.categories);
+            saveStoredCategories(settings.categories);
+            setCategoryColors(settings.colors);
+            saveStoredCategoryColors(settings.colors);
+          },
+          (err) => console.error('[Firebase] Quiz category settings error:', err)
+        );
 
     // 3. Real-time Firebase Firestore synchronizer for Student Submissions.
     // Aturan Firestore hanya mengizinkan akun guru membaca hasil siswa, jadi
@@ -249,6 +255,7 @@ export default function App() {
 
     return () => {
       unsubQuizzes();
+      unsubCategorySettings();
       unsubSubmissions();
       unsubSessions();
     };
@@ -271,12 +278,10 @@ export default function App() {
 
     // Also update categories if quiz has new ones
     if (quiz.categories?.length) {
-      setCategories((prev) => {
-        const set = new Set([...prev, ...quiz.categories]);
-        const updatedCats = Array.from(set);
-        saveStoredCategories(updatedCats);
-        return updatedCats;
-      });
+      const mergedCategories = Array.from(new Set([...categories, ...quiz.categories]));
+      if (mergedCategories.length !== categories.length) {
+        applyCategorySettings(mergedCategories, categoryColors);
+      }
     }
 
     // Live push to Firebase Firestore in real-time. Modal ditutup hanya kalau server
@@ -292,74 +297,72 @@ export default function App() {
     }
   };
 
-  const handleAddNewCategory = (newCat: string, color?: string) => {
-    setCategories((prev) => {
-      if (prev.includes(newCat)) return prev;
-      const updated = [...prev, newCat];
-      saveStoredCategories(updated);
-      return updated;
-    });
-    if (color) {
-      setCategoryColors((prev) => {
-        const updated = { ...prev, [newCat]: color };
-        saveStoredCategoryColors(updated);
-        return updated;
-      });
+  // Tulis daftar kategori + warna ke Firestore supaya semua perangkat memakai data yang sama.
+  const persistCategorySettings = async (nextCategories: string[], nextColors: Record<string, string>) => {
+    try {
+      await saveQuizCategorySettings({ categories: nextCategories, colors: nextColors });
+    } catch (err) {
+      console.error('[Firebase] Failed to save quiz category settings:', err);
+      setSaveError(
+        'Daftar kategori gagal disimpan ke server. Perubahan masih tersimpan di perangkat ini; coba lagi saat jaringan atau izin server pulih.'
+      );
     }
   };
 
+  const applyCategorySettings = (nextCategories: string[], nextColors: Record<string, string>) => {
+    setCategories(nextCategories);
+    saveStoredCategories(nextCategories);
+    setCategoryColors(nextColors);
+    saveStoredCategoryColors(nextColors);
+    void persistCategorySettings(nextCategories, nextColors);
+  };
+
+  const handleAddNewCategory = (newCat: string, color?: string) => {
+    const nextCategories = categories.includes(newCat) ? categories : [...categories, newCat];
+    const nextColors = color ? { ...categoryColors, [newCat]: color } : categoryColors;
+    applyCategorySettings(nextCategories, nextColors);
+  };
+
   const handleSetCategoryColor = (category: string, color: string) => {
-    setCategoryColors((prev) => {
-      const updated = { ...prev, [category]: color };
-      saveStoredCategoryColors(updated);
-      return updated;
-    });
+    applyCategorySettings(categories, { ...categoryColors, [category]: color });
   };
 
   const handleRemoveCategory = (category: string) => {
-    setCategories((prev) => {
-      const updated = prev.filter((c) => c !== category);
-      saveStoredCategories(updated);
-      return updated;
-    });
-    setCategoryColors((prev) => {
-      if (!(category in prev)) return prev;
-      const updated = { ...prev };
-      delete updated[category];
-      saveStoredCategoryColors(updated);
-      return updated;
-    });
+    const nextCategories = categories.filter((c) => c !== category);
+    const nextColors = { ...categoryColors };
+    delete nextColors[category];
+    applyCategorySettings(nextCategories, nextColors);
   };
 
-  // Simpan perubahan ringan pada kuis (kategori / arsip) ke cache lokal dan Firestore.
-  const handleUpdateQuiz = async (updated: Quiz) => {
+  // Perubahan ringan kuis hanya menulis field terkait, bukan seluruh dokumen kuis
+  // (soal + aset base64 bisa besar, jadi jangan dikirim ulang).
+  const handleUpdateQuizFields = async (quiz: Quiz, fields: Partial<Quiz>) => {
+    const updated = { ...quiz, ...fields };
     setQuizzes((prev) => {
-      const exists = prev.some((q) => q.id === updated.id);
-      const next = exists ? prev.map((q) => (q.id === updated.id ? updated : q)) : [updated, ...prev];
+      const exists = prev.some((q) => q.id === quiz.id);
+      const next = exists ? prev.map((q) => (q.id === quiz.id ? updated : q)) : [updated, ...prev];
       saveStoredQuizzes(next);
       return next;
     });
 
     try {
-      await saveQuizToFirebase(updated);
+      await updateQuizFieldsInFirebase(quiz.id, fields);
       setSaveError(null);
     } catch (err) {
-      console.error('[Firebase] Failed to update quiz:', err);
+      console.error('[Firebase] Failed to update quiz fields:', err);
       setSaveError(describeQuizSaveError(err));
     }
   };
 
   const handleSetQuizCategory = (quiz: Quiz, category: string | null) => {
-    void handleUpdateQuiz({
-      ...quiz,
+    void handleUpdateQuizFields(quiz, {
       quizCategory: category || '',
       updatedAt: new Date().toISOString()
     });
   };
 
   const handleArchiveQuiz = (quiz: Quiz) => {
-    void handleUpdateQuiz({
-      ...quiz,
+    void handleUpdateQuizFields(quiz, {
       isArchived: true,
       archivedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
@@ -367,8 +370,7 @@ export default function App() {
   };
 
   const handleRestoreQuiz = (quiz: Quiz) => {
-    void handleUpdateQuiz({
-      ...quiz,
+    void handleUpdateQuizFields(quiz, {
       isArchived: false,
       archivedAt: '',
       updatedAt: new Date().toISOString()

@@ -21,7 +21,7 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab, savedQuizCoun
   return (
     <>
       {/* Masthead: one rule system, tab cells divided by ink lines. */}
-      <header className="sticky top-0 z-40 bg-[var(--paper)] border-b-2 border-[var(--line)] pt-[env(safe-area-inset-top)]">
+      <header className="sticky top-3.5 z-40 bg-[var(--paper)] border-b-2 border-[var(--line)] pt-[env(safe-area-inset-top)]">
         <div className="max-w-[1400px] mx-auto">
           <div className="flex flex-wrap items-stretch">
             <button

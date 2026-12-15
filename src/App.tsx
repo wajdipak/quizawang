@@ -546,7 +546,7 @@ export default function App() {
       <div className="min-h-dvh bg-[var(--paper)] text-[var(--ink)] flex flex-col font-sans antialiased">
         
         {/* Dedicated Student Header */}
-        <header className="sticky top-0 z-40 bg-[var(--paper)] border-b-2 border-[var(--line)] pt-[env(safe-area-inset-top)]">
+        <header className="sticky top-3.5 z-40 bg-[var(--paper)] border-b-2 border-[var(--line)] pt-[env(safe-area-inset-top)]">
           <div className="flex items-stretch">
             <div className="flex items-center gap-3 px-4 py-3 border-r-2 border-[var(--line)]">
               <img
@@ -637,7 +637,7 @@ export default function App() {
       <div className="min-h-dvh bg-[var(--paper)] text-[var(--ink)] flex flex-col font-sans antialiased">
         
         {/* Dedicated Student Header */}
-        <header className="sticky top-0 z-40 bg-[var(--paper)] border-b-2 border-[var(--line)] pt-[env(safe-area-inset-top)]">
+        <header className="sticky top-3.5 z-40 bg-[var(--paper)] border-b-2 border-[var(--line)] pt-[env(safe-area-inset-top)]">
           <div className="flex items-stretch">
             <div className="flex items-center gap-3 px-4 py-3 border-r-2 border-[var(--line)]">
               <img

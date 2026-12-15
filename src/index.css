@@ -1,66 +1,76 @@
 @import "tailwindcss";
 
 /* ------------------------------------------------------------------
-   Palette
-   Derived from the reference poster: paper, ink, signal yellow, signal
-   red. Nothing else. Dark mode is the same four colours inverted.
+   Palette: Cheerful Neo-Brutalism
+   Warm cream canvas, white surfaces, ink borders, hard shadows and a
+   cheerful accent family. Dark mode inverts paper/ink but keeps accents.
    ------------------------------------------------------------------ */
 :root {
-  --ink: #0a0a0a;
-  --ink-soft: #5b5750;
+  --canvas: #f9f4eb;
+  --ink: #111111;
+  --ink-soft: #5b5650;
   --paper: #ffffff;
-  --paper-2: #f2f0e9;
-  --paper-3: #e5e2d8;
+  --paper-2: #fff8e7;
+  --paper-3: #f3ecdd;
   --white: #ffffff;
-  --signal: #ffe500;
-  --signal-pale: #fff7bd;
-  --danger: #ff3b1e;
-  --danger-pale: #ffe4de;
-  --danger-ink: #a81a03;
-  --line: #0a0a0a;
-  /* Type on the signal yellow/red blocks. Those fills never invert, so this
-     stays ink in both themes. */
-  --on-accent: #0a0a0a;
+  --signal: #ffd23f; /* Sunburst Yellow */
+  --signal-pale: #fff3c4;
+  --danger: #ff6b6b; /* Candy Coral */
+  --danger-pale: #ffe8e5;
+  --danger-ink: #b42318;
+  --line: #111111;
+  --teal: #2ec4b6; /* Electric Teal */
+  --lavender: #9b6ef3; /* Playful Lavender */
+  --orange: #ff8225; /* Vivid Orange */
+  --pink: #ff70a6; /* Bubblegum Pink */
+  --tint-mint: #e3f6f5;
+  --tint-peach: #ffe8e5;
+  --tint-lilac: #f0e6ff;
+  --hard-shadow: #111111;
+  /* Type on the yellow/coral blocks never inverts. */
+  --on-accent: #111111;
   --app-font-scale: 100%;
 }
 
 html.dark {
+  --canvas: #121212;
   --ink: #f5f3ee;
-  --ink-soft: #a8a29a;
-  --paper: #0b0b0b;
-  --paper-2: #141414;
-  --paper-3: #1f1f1f;
-  --white: #101010;
-  --signal: #ffe500;
+  --ink-soft: #b0aa9f;
+  --paper: #1b1b1b;
+  --paper-2: #232323;
+  --paper-3: #2d2d2d;
+  --white: #1b1b1b;
+  --signal: #ffd23f;
   --signal-pale: #2a2708;
-  --danger: #ff6a4d;
-  --danger-pale: #2c120c;
+  --danger: #ff6b6b;
+  --danger-pale: #2c1512;
   --danger-ink: #ffa08b;
   --line: #f5f3ee;
+  --hard-shadow: #f5f3ee;
 }
 
 @theme {
-  --font-sans: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-display: "Anton", "Archivo", Impact, "Arial Narrow", sans-serif;
 
-  /* Square corners everywhere. The reference has not one rounded edge. */
-  --radius-xs: 0px;
-  --radius-sm: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-xl: 0px;
-  --radius-2xl: 0px;
-  --radius-3xl: 0px;
-  --radius-4xl: 0px;
+  /* Rounded corners per design system. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 24px;
+  --radius-4xl: 32px;
 
-  /* Elevation is a border in this language, never a blur. */
-  --shadow-2xs: none;
-  --shadow-xs: none;
-  --shadow-sm: none;
-  --shadow-md: none;
-  --shadow-lg: none;
-  --shadow-xl: none;
-  --shadow-2xl: none;
+  /* Hard, unblurred neo-brutalist shadows. */
+  --shadow-2xs: 1px 1px 0px var(--hard-shadow);
+  --shadow-xs: 2px 2px 0px var(--hard-shadow);
+  --shadow-sm: 2px 2px 0px var(--hard-shadow);
+  --shadow-md: 3px 3px 0px var(--hard-shadow);
+  --shadow-lg: 4px 4px 0px var(--hard-shadow);
+  --shadow-xl: 4px 4px 0px var(--hard-shadow);
+  --shadow-2xl: 6px 6px 0px var(--hard-shadow);
   --inset-shadow-2xs: none;
   --inset-shadow-xs: none;
   --inset-shadow-sm: none;
@@ -74,223 +84,235 @@ html.dark {
   --color-white: var(--white);
   --color-black: var(--ink);
 
-  /* Primary family (teal) becomes ink. */
-  --color-teal-50: var(--paper-2);
-  --color-teal-100: var(--paper-2);
-  --color-teal-200: var(--line);
-  --color-teal-300: var(--line);
-  --color-teal-400: var(--ink-soft);
-  --color-teal-500: var(--ink-soft);
-  --color-teal-600: var(--ink);
-  --color-teal-700: var(--ink);
-  --color-teal-800: var(--ink);
-  --color-teal-900: var(--ink);
-  --color-teal-950: var(--ink);
+  /* Teal family: accent teal with mint tints. */
+  --color-teal-50: #e3f6f5;
+  --color-teal-100: #e3f6f5;
+  --color-teal-200: #b9ece6;
+  --color-teal-300: #2ec4b6;
+  --color-teal-400: #2ec4b6;
+  --color-teal-500: #2ec4b6;
+  --color-teal-600: #17a398;
+  --color-teal-700: #0e7c74;
+  --color-teal-800: #111111;
+  --color-teal-900: #111111;
+  --color-teal-950: #111111;
 
-  /* Every other decorative hue collapses into ink too. */
-  --color-emerald-50: var(--paper-2);
-  --color-emerald-100: var(--paper-2);
-  --color-emerald-200: var(--line);
-  --color-emerald-300: var(--line);
-  --color-emerald-400: var(--ink-soft);
-  --color-emerald-500: var(--ink-soft);
-  --color-emerald-600: var(--ink);
-  --color-emerald-700: var(--ink);
-  --color-emerald-800: var(--ink);
-  --color-emerald-900: var(--ink);
-  --color-emerald-950: var(--ink);
+  --color-emerald-50: #e3f6f5;
+  --color-emerald-100: #e3f6f5;
+  --color-emerald-200: #b9ece6;
+  --color-emerald-300: #2ec4b6;
+  --color-emerald-400: #2ec4b6;
+  --color-emerald-500: #2ec4b6;
+  --color-emerald-600: #17a398;
+  --color-emerald-700: #0e7c74;
+  --color-emerald-800: #111111;
+  --color-emerald-900: #111111;
+  --color-emerald-950: #111111;
 
-  --color-cyan-50: var(--paper-2);
-  --color-cyan-100: var(--paper-2);
-  --color-cyan-200: var(--line);
-  --color-cyan-300: var(--line);
-  --color-cyan-400: var(--ink-soft);
-  --color-cyan-500: var(--ink-soft);
-  --color-cyan-600: var(--ink);
-  --color-cyan-700: var(--ink);
-  --color-cyan-800: var(--ink);
-  --color-cyan-900: var(--ink);
-  --color-cyan-950: var(--ink);
+  --color-cyan-50: #e3f6f5;
+  --color-cyan-100: #e3f6f5;
+  --color-cyan-200: #b9ece6;
+  --color-cyan-300: #2ec4b6;
+  --color-cyan-400: #2ec4b6;
+  --color-cyan-500: #2ec4b6;
+  --color-cyan-600: #17a398;
+  --color-cyan-700: #0e7c74;
+  --color-cyan-800: #111111;
+  --color-cyan-900: #111111;
+  --color-cyan-950: #111111;
 
-  --color-sky-50: var(--paper-2);
-  --color-sky-100: var(--paper-2);
-  --color-sky-200: var(--line);
-  --color-sky-300: var(--line);
-  --color-sky-400: var(--ink-soft);
-  --color-sky-500: var(--ink-soft);
-  --color-sky-600: var(--ink);
-  --color-sky-700: var(--ink);
-  --color-sky-800: var(--ink);
-  --color-sky-900: var(--ink);
-  --color-sky-950: var(--ink);
+  --color-sky-50: #e3f6f5;
+  --color-sky-100: #e3f6f5;
+  --color-sky-200: #b9ece6;
+  --color-sky-300: #2ec4b6;
+  --color-sky-400: #2ec4b6;
+  --color-sky-500: #2ec4b6;
+  --color-sky-600: #17a398;
+  --color-sky-700: #0e7c74;
+  --color-sky-800: #111111;
+  --color-sky-900: #111111;
+  --color-sky-950: #111111;
 
-  --color-blue-50: var(--paper-2);
-  --color-blue-100: var(--paper-2);
-  --color-blue-200: var(--line);
-  --color-blue-300: var(--line);
-  --color-blue-400: var(--ink-soft);
-  --color-blue-500: var(--ink-soft);
-  --color-blue-600: var(--ink);
-  --color-blue-700: var(--ink);
-  --color-blue-800: var(--ink);
-  --color-blue-900: var(--ink);
-  --color-blue-950: var(--ink);
+  --color-blue-50: #e3f6f5;
+  --color-blue-100: #e3f6f5;
+  --color-blue-200: #b9ece6;
+  --color-blue-300: #2ec4b6;
+  --color-blue-400: #2ec4b6;
+  --color-blue-500: #2ec4b6;
+  --color-blue-600: #17a398;
+  --color-blue-700: #0e7c74;
+  --color-blue-800: #111111;
+  --color-blue-900: #111111;
+  --color-blue-950: #111111;
 
-  --color-indigo-50: var(--paper-2);
-  --color-indigo-100: var(--paper-2);
-  --color-indigo-200: var(--line);
-  --color-indigo-300: var(--line);
-  --color-indigo-400: var(--ink-soft);
-  --color-indigo-500: var(--ink-soft);
-  --color-indigo-600: var(--ink);
-  --color-indigo-700: var(--ink);
-  --color-indigo-800: var(--ink);
-  --color-indigo-900: var(--ink);
-  --color-indigo-950: var(--ink);
+  /* Lavender family: asisten belajar, bahasa, kategori. */
+  --color-indigo-50: #f0e6ff;
+  --color-indigo-100: #f0e6ff;
+  --color-indigo-200: #dcc9ff;
+  --color-indigo-300: #9b6ef3;
+  --color-indigo-400: #9b6ef3;
+  --color-indigo-500: #9b6ef3;
+  --color-indigo-600: #7e4fe0;
+  --color-indigo-700: #6437c4;
+  --color-indigo-800: #111111;
+  --color-indigo-900: #111111;
+  --color-indigo-950: #111111;
 
-  --color-violet-50: var(--paper-2);
-  --color-violet-100: var(--paper-2);
-  --color-violet-200: var(--line);
-  --color-violet-300: var(--line);
-  --color-violet-400: var(--ink-soft);
-  --color-violet-500: var(--ink-soft);
-  --color-violet-600: var(--ink);
-  --color-violet-700: var(--ink);
-  --color-violet-800: var(--ink);
-  --color-violet-900: var(--ink);
-  --color-violet-950: var(--ink);
+  --color-violet-50: #f0e6ff;
+  --color-violet-100: #f0e6ff;
+  --color-violet-200: #dcc9ff;
+  --color-violet-300: #9b6ef3;
+  --color-violet-400: #9b6ef3;
+  --color-violet-500: #9b6ef3;
+  --color-violet-600: #7e4fe0;
+  --color-violet-700: #6437c4;
+  --color-violet-800: #111111;
+  --color-violet-900: #111111;
+  --color-violet-950: #111111;
 
-  --color-purple-50: var(--paper-2);
-  --color-purple-100: var(--paper-2);
-  --color-purple-200: var(--line);
-  --color-purple-300: var(--line);
-  --color-purple-400: var(--ink-soft);
-  --color-purple-500: var(--ink-soft);
-  --color-purple-600: var(--ink);
-  --color-purple-700: var(--ink);
-  --color-purple-800: var(--ink);
-  --color-purple-900: var(--ink);
-  --color-purple-950: var(--ink);
+  --color-purple-50: #f0e6ff;
+  --color-purple-100: #f0e6ff;
+  --color-purple-200: #dcc9ff;
+  --color-purple-300: #9b6ef3;
+  --color-purple-400: #9b6ef3;
+  --color-purple-500: #9b6ef3;
+  --color-purple-600: #7e4fe0;
+  --color-purple-700: #6437c4;
+  --color-purple-800: #111111;
+  --color-purple-900: #111111;
+  --color-purple-950: #111111;
 
-  /* Warning family keeps the signal yellow. */
-  --color-amber-50: var(--signal-pale);
-  --color-amber-100: var(--signal-pale);
-  --color-amber-200: var(--signal);
-  --color-amber-300: var(--signal);
-  --color-amber-400: var(--signal);
-  --color-amber-500: var(--signal);
-  --color-amber-600: var(--ink);
-  --color-amber-700: var(--ink);
-  --color-amber-800: var(--ink);
-  --color-amber-900: var(--ink);
-  --color-amber-950: var(--ink);
+  /* Sunburst yellow for warning / energy. */
+  --color-amber-50: #fff3c4;
+  --color-amber-100: #fff3c4;
+  --color-amber-200: #ffd23f;
+  --color-amber-300: #ffd23f;
+  --color-amber-400: #ffd23f;
+  --color-amber-500: #ffd23f;
+  --color-amber-600: #111111;
+  --color-amber-700: #111111;
+  --color-amber-800: #111111;
+  --color-amber-900: #111111;
+  --color-amber-950: #111111;
 
-  --color-orange-50: var(--signal-pale);
-  --color-orange-100: var(--signal-pale);
-  --color-orange-200: var(--signal);
-  --color-orange-300: var(--signal);
-  --color-orange-400: var(--signal);
-  --color-orange-500: var(--signal);
-  --color-orange-600: var(--ink);
-  --color-orange-700: var(--ink);
-  --color-orange-800: var(--ink);
-  --color-orange-900: var(--ink);
-  --color-orange-950: var(--ink);
+  --color-orange-50: #ffe8e5;
+  --color-orange-100: #ffe8e5;
+  --color-orange-200: #ff8225;
+  --color-orange-300: #ff8225;
+  --color-orange-400: #ff8225;
+  --color-orange-500: #ff8225;
+  --color-orange-600: #111111;
+  --color-orange-700: #111111;
+  --color-orange-800: #111111;
+  --color-orange-900: #111111;
+  --color-orange-950: #111111;
 
-  /* Danger family keeps the signal red. */
-  --color-rose-50: var(--danger-pale);
-  --color-rose-100: var(--danger-pale);
-  --color-rose-200: var(--danger);
-  --color-rose-300: var(--danger);
-  --color-rose-400: var(--danger);
-  --color-rose-500: var(--danger);
-  --color-rose-600: var(--danger-ink);
-  --color-rose-700: var(--danger-ink);
-  --color-rose-800: var(--danger-ink);
-  --color-rose-900: var(--danger-ink);
-  --color-rose-950: var(--ink);
+  --color-yellow-50: #fff3c4;
+  --color-yellow-100: #fff3c4;
+  --color-yellow-200: #ffd23f;
+  --color-yellow-300: #ffd23f;
+  --color-yellow-400: #ffd23f;
+  --color-yellow-500: #ffd23f;
+  --color-yellow-600: #111111;
+  --color-yellow-700: #111111;
+  --color-yellow-800: #111111;
+  --color-yellow-900: #111111;
+  --color-yellow-950: #111111;
 
-  --color-red-50: var(--danger-pale);
-  --color-red-100: var(--danger-pale);
-  --color-red-200: var(--danger);
-  --color-red-300: var(--danger);
-  --color-red-400: var(--danger);
-  --color-red-500: var(--danger);
-  --color-red-600: var(--danger-ink);
-  --color-red-700: var(--danger-ink);
-  --color-red-800: var(--danger-ink);
-  --color-red-900: var(--danger-ink);
-  --color-red-950: var(--ink);
+  /* Coral family for danger and CTA. */
+  --color-rose-50: #ffe8e5;
+  --color-rose-100: #ffe8e5;
+  --color-rose-200: #ffb3ad;
+  --color-rose-300: #ff6b6b;
+  --color-rose-400: #ff6b6b;
+  --color-rose-500: #ff6b6b;
+  --color-rose-600: #d94a4a;
+  --color-rose-700: #b42318;
+  --color-rose-800: #111111;
+  --color-rose-900: #111111;
+  --color-rose-950: #111111;
 
-  --color-pink-50: var(--danger-pale);
-  --color-pink-100: var(--danger-pale);
-  --color-pink-200: var(--danger);
-  --color-pink-300: var(--danger);
-  --color-pink-400: var(--danger);
-  --color-pink-500: var(--danger);
-  --color-pink-600: var(--danger);
-  --color-pink-700: var(--danger);
-  --color-pink-800: var(--danger);
-  --color-pink-900: var(--danger);
+  --color-red-50: #ffe8e5;
+  --color-red-100: #ffe8e5;
+  --color-red-200: #ffb3ad;
+  --color-red-300: #ff6b6b;
+  --color-red-400: #ff6b6b;
+  --color-red-500: #ff6b6b;
+  --color-red-600: #d94a4a;
+  --color-red-700: #b42318;
+  --color-red-800: #111111;
+  --color-red-900: #111111;
+  --color-red-950: #111111;
 
-  /* Neutral family: paper surfaces, ink type, ink rules. */
-  --color-slate-50: var(--paper-2);
-  --color-slate-100: var(--paper-2);
-  --color-slate-200: var(--line);
-  --color-slate-300: var(--line);
-  --color-slate-400: var(--ink-soft);
-  --color-slate-500: var(--ink-soft);
-  --color-slate-600: var(--ink);
-  --color-slate-700: var(--ink);
-  --color-slate-800: var(--ink);
-  --color-slate-900: var(--ink);
-  --color-slate-950: var(--ink);
+  --color-pink-50: #ffe3ec;
+  --color-pink-100: #ffe3ec;
+  --color-pink-200: #ffb3cc;
+  --color-pink-300: #ff70a6;
+  --color-pink-400: #ff70a6;
+  --color-pink-500: #ff70a6;
+  --color-pink-600: #d94a82;
+  --color-pink-700: #a82e5e;
+  --color-pink-800: #111111;
+  --color-pink-900: #111111;
 
-  --color-gray-50: var(--paper-2);
-  --color-gray-100: var(--paper-2);
-  --color-gray-200: var(--line);
-  --color-gray-300: var(--line);
-  --color-gray-400: var(--ink-soft);
-  --color-gray-500: var(--ink-soft);
-  --color-gray-600: var(--ink);
-  --color-gray-700: var(--ink);
-  --color-gray-800: var(--ink);
-  --color-gray-900: var(--ink);
-  --color-gray-950: var(--ink);
+  /* Neutral family: soft cream tints, ink type, ink rules. */
+  --color-slate-50: #fff8e7;
+  --color-slate-100: #fff8e7;
+  --color-slate-200: #111111;
+  --color-slate-300: #111111;
+  --color-slate-400: #5b5650;
+  --color-slate-500: #5b5650;
+  --color-slate-600: #111111;
+  --color-slate-700: #111111;
+  --color-slate-800: #111111;
+  --color-slate-900: #111111;
+  --color-slate-950: #111111;
 
-  --color-zinc-50: var(--paper-2);
-  --color-zinc-100: var(--paper-2);
-  --color-zinc-200: var(--line);
-  --color-zinc-300: var(--line);
-  --color-zinc-400: var(--ink-soft);
-  --color-zinc-500: var(--ink-soft);
-  --color-zinc-600: var(--ink);
-  --color-zinc-700: var(--ink);
-  --color-zinc-800: var(--ink);
-  --color-zinc-900: var(--ink);
-  --color-zinc-950: var(--ink);
+  --color-gray-50: #fff8e7;
+  --color-gray-100: #fff8e7;
+  --color-gray-200: #111111;
+  --color-gray-300: #111111;
+  --color-gray-400: #5b5650;
+  --color-gray-500: #5b5650;
+  --color-gray-600: #111111;
+  --color-gray-700: #111111;
+  --color-gray-800: #111111;
+  --color-gray-900: #111111;
+  --color-gray-950: #111111;
 
-  --color-stone-50: var(--paper-2);
-  --color-stone-100: var(--paper-2);
-  --color-stone-200: var(--line);
-  --color-stone-300: var(--line);
-  --color-stone-400: var(--ink-soft);
-  --color-stone-500: var(--ink-soft);
-  --color-stone-600: var(--ink);
-  --color-stone-700: var(--ink);
-  --color-stone-800: var(--ink);
-  --color-stone-900: var(--ink);
-  --color-stone-950: var(--ink);
+  --color-zinc-50: #fff8e7;
+  --color-zinc-100: #fff8e7;
+  --color-zinc-200: #111111;
+  --color-zinc-300: #111111;
+  --color-zinc-400: #5b5650;
+  --color-zinc-500: #5b5650;
+  --color-zinc-600: #111111;
+  --color-zinc-700: #111111;
+  --color-zinc-800: #111111;
+  --color-zinc-900: #111111;
+  --color-zinc-950: #111111;
+
+  --color-stone-50: #fff8e7;
+  --color-stone-100: #fff8e7;
+  --color-stone-200: #111111;
+  --color-stone-300: #111111;
+  --color-stone-400: #5b5650;
+  --color-stone-500: #5b5650;
+  --color-stone-600: #111111;
+  --color-stone-700: #111111;
+  --color-stone-800: #111111;
+  --color-stone-900: #111111;
+  --color-stone-950: #111111;
 }
 
 @layer base {
-html {
-  font-size: var(--app-font-scale, 100%);
-}
+  html {
+    font-size: var(--app-font-scale, 100%);
+  }
 
-html.dark {
-  color-scheme: dark;
-}
+  html.dark {
+    color-scheme: dark;
+  }
 
   html {
     -webkit-tap-highlight-color: transparent;
@@ -299,15 +321,13 @@ html.dark {
 
   body {
     min-height: 100dvh;
-    background-color: var(--paper);
+    background-color: var(--canvas);
     color: var(--ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Prose: comfortable measure, no lone last word, and never a justified block
-     in an application UI. */
   p {
     line-height: 1.6;
     text-wrap: pretty;
@@ -319,8 +339,6 @@ html.dark {
     text-wrap: balance;
   }
 
-  /* Controls, not content: no tap highlight, no 300ms wait, no long-press
-     selection of a button label. */
   button,
   a,
   [role="button"],
@@ -335,14 +353,11 @@ html.dark {
     user-select: none;
   }
 
-  /* Display type carries the poster: condensed, uppercase, tight. */
   h1,
   h2 {
     font-family: var(--font-display);
     font-weight: 400;
     text-transform: uppercase;
-    /* Panel headings are 18-24px, where 0.9 leading crushes a wrapped line.
-       Large display runs override this with .poster-display. */
     line-height: 1.02;
     letter-spacing: 0.03em;
   }
@@ -359,34 +374,44 @@ html.dark {
 
   ::selection {
     background: var(--signal);
-    color: #0a0a0a;
+    color: #111111;
+  }
+
+  /* Kelas yang dipasang Lenis pada <html>; area gulir sendiri tetap native. */
+  html.lenis,
+  html.lenis body {
+    height: auto;
+  }
+
+  .lenis:not(.lenis-autoToggle).lenis-stopped {
+    overflow: clip;
+  }
+
+  .lenis.lenis-smooth [data-lenis-prevent] {
+    overscroll-behavior: contain;
+  }
+
+  .lenis.lenis-smooth iframe {
+    pointer-events: none;
   }
 
   :focus-visible {
     outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
-
-  /* Square corners, including the pill utilities Tailwind hardcodes. */
-  *,
-  *::before,
-  *::after {
-    border-radius: 0 !important;
-  }
 }
 
 @layer utilities {
-  /* Flat ink and paper only: gradients and glows are not part of the language. */
+  /* Gradients are flattened to a calm signal-yellow accent. */
   [class*="bg-gradient-"] {
     background-image: none !important;
-    /* Gradient fills were the only background on most CTAs, so they become
-       solid ink instead of turning transparent. */
-    background-color: var(--ink);
+    background-color: var(--signal) !important;
+    color: #111111 !important;
   }
 
-  /* Page wrappers that carried the old pastel gradient go back to paper. */
+  /* Old pastel page wrappers go back to the warm canvas. */
   [class*="from-[#"] {
-    background-color: var(--paper) !important;
+    background-color: var(--canvas) !important;
   }
 
   [class*="bg-clip-text"] {
@@ -395,11 +420,6 @@ html.dark {
     color: var(--ink) !important;
   }
 
-  [class*="shadow-"] {
-    box-shadow: none !important;
-  }
-
-  /* Rules are the only elevation here, so they carry weight. */
   .border {
     border-width: 2px;
   }
@@ -407,8 +427,6 @@ html.dark {
 
 /* ------------------------------------------------------------------
    Type roles
-   One decision per role instead of a size, a leading and a weight picked
-   separately in every component.
    ------------------------------------------------------------------ */
 .eyebrow {
   font-size: 0.6875rem;
@@ -443,7 +461,7 @@ html.dark {
 }
 
 /* ------------------------------------------------------------------
-   Poster primitives
+   Cheerful Neo-Brutalism primitives
    ------------------------------------------------------------------ */
 .poster-label {
   font-size: 0.6875rem;
@@ -461,11 +479,6 @@ html.dark {
   letter-spacing: 0.03em;
 }
 
-/* Anton ships one cut (400) and reads as a heavy face already. Heading-level
-   utilities such as font-black or tracking-tight were synthesizing a bolder
-   face and pulling the capitals together, so display headings hold the loaded
-   weight and their tracking here, outside the layers Tailwind utilities win.
-   Utilities in [class*="tracking-"] would otherwise override the base rules. */
 h1,
 h2,
 h1 [class*="tracking-"],
@@ -474,8 +487,33 @@ h2 [class*="tracking-"] {
   letter-spacing: 0.03em;
 }
 
+/* Big card: 16px radius, 2px ink border, 4px hard shadow */
+.nb-card {
+  border: 2px solid var(--hard-shadow);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0px var(--hard-shadow);
+  background-color: var(--paper);
+}
+
+/* Small card, input, panel: 12px radius, 2px border, 3px shadow */
+.nb-panel {
+  border: 2px solid var(--hard-shadow);
+  border-radius: 12px;
+  box-shadow: 3px 3px 0px var(--hard-shadow);
+  background-color: var(--paper);
+}
+
+/* Badge / chip / pill: full radius, 2px border, 2px shadow */
+.nb-chip {
+  border: 2px solid var(--hard-shadow);
+  border-radius: 9999px;
+  box-shadow: 2px 2px 0px var(--hard-shadow);
+}
+
 .poster-cell {
-  border: 2px solid var(--line);
+  border: 2px solid var(--hard-shadow);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0px var(--hard-shadow);
   background-color: var(--paper);
 }
 
@@ -491,11 +529,32 @@ h2 [class*="tracking-"] {
   gap: 0.4375rem;
   padding: 0.9375rem 1rem 1rem;
   text-align: left;
-  border-right: 2px solid var(--line);
-  border-bottom: 2px solid var(--line);
+  border: 2px solid var(--hard-shadow);
+  border-radius: 12px;
+  box-shadow: 3px 3px 0px var(--hard-shadow);
   background-color: var(--paper);
   cursor: pointer;
-  transition: background-color 0.12s linear;
+  transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.12s cubic-bezier(0.2, 0, 0, 1), background-color 0.12s cubic-bezier(0.2, 0, 0, 1), color 0.12s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.tool-grid > :nth-child(1) .tool-cell {
+  background-color: var(--signal);
+}
+
+.tool-grid > :nth-child(2) .tool-cell {
+  background-color: var(--tint-mint);
+}
+
+.tool-grid > :nth-child(3) .tool-cell {
+  background-color: var(--tint-peach);
+}
+
+.tool-grid > :nth-child(4) .tool-cell {
+  background-color: var(--tint-lilac);
+}
+
+.tool-grid > :nth-child(5) .tool-cell {
+  background-color: var(--tint-peach);
 }
 
 .tool-cell::before {
@@ -503,7 +562,7 @@ h2 [class*="tracking-"] {
   font-family: var(--font-display);
   font-size: 1.75rem;
   line-height: 0.75;
-  color: var(--ink-soft);
+  color: #111111;
   transition: color 0.12s linear;
 }
 
@@ -511,43 +570,40 @@ h2 [class*="tracking-"] {
   min-width: 0;
 }
 
-/* The five cells carry their own old slate type classes; one role per line
-   keeps the numbers, labels and notes on the same footing. */
 .tool-cell > div > span:first-child {
   font-size: 0.8125rem;
   line-height: 1.25;
   letter-spacing: 0.01em;
-  color: var(--ink);
+  font-weight: 700;
+  color: #111111;
 }
 
 .tool-cell > div > span:last-child {
   font-size: 0.6875rem;
   line-height: 1.35;
-  color: var(--ink-soft);
+  color: #3d3a35;
 }
 
-.tool-cell[aria-pressed="true"] > div > span:last-child {
-  color: var(--on-accent);
+.tool-grid .tool-cell[aria-pressed="true"] {
+  background-color: var(--signal);
+  outline: 2px solid var(--hard-shadow);
+  outline-offset: 2px;
+}
+
+.tool-grid .tool-cell[aria-pressed="true"] span {
+  color: #111111;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .tool-cell:hover {
-    background-color: var(--paper-2);
-  }
-
-  .tool-cell:hover::before {
-    color: var(--ink);
+    transform: translate(-2px, -2px);
+    box-shadow: 6px 6px 0px var(--hard-shadow);
   }
 }
 
-.tool-cell[aria-pressed="true"] {
-  background-color: var(--signal);
-  color: #0a0a0a;
-}
-
-/* The cell's spans carry their own slate colors; on the yellow signal block they must be ink. */
-.tool-cell[aria-pressed="true"] span {
-  color: var(--on-accent);
+.tool-cell:active {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0px var(--hard-shadow);
 }
 
 .btn-ink,
@@ -556,35 +612,39 @@ h2 [class*="tracking-"] {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border: 2px solid var(--line);
+  border: 2px solid var(--hard-shadow);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0px var(--hard-shadow);
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   cursor: pointer;
-  transition: background-color 0.12s linear, color 0.12s linear;
+  transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.12s cubic-bezier(0.2, 0, 0, 1), background-color 0.12s cubic-bezier(0.2, 0, 0, 1), color 0.12s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .btn-ink {
-  background-color: var(--ink);
-  color: var(--paper);
-}
-
-.btn-ink {
+  background-color: var(--danger);
+  color: #111111;
   padding: 0.625rem 1rem;
   font-size: 0.75rem;
 }
 
 .btn-signal {
   background-color: var(--signal);
-  color: #0a0a0a;
+  color: #111111;
   padding: 0.625rem 1rem;
   font-size: 0.75rem;
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .btn-ink:hover:not(:disabled),
+  .btn-signal:hover:not(:disabled) {
+    transform: translate(-2px, -2px);
+    box-shadow: 6px 6px 0px var(--hard-shadow);
+  }
+
   .btn-ink:hover:not(:disabled) {
     background-color: var(--signal);
-    color: #0a0a0a;
   }
 
   .btn-signal:hover:not(:disabled) {
@@ -593,11 +653,10 @@ h2 [class*="tracking-"] {
   }
 }
 
-/* Press feedback on pointer-down, not on release. */
 .btn-ink:active:not(:disabled),
-.btn-signal:active:not(:disabled),
-.tool-cell:active {
-  transform: translateY(1px);
+.btn-signal:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0px var(--hard-shadow);
 }
 
 .btn-ink:disabled,
@@ -606,13 +665,102 @@ h2 [class*="tracking-"] {
   cursor: not-allowed;
 }
 
+/* Soft pressed feedback for clickable cards. */
+.nb-card.nb-clickable,
+.nb-panel.nb-clickable {
+  transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.12s cubic-bezier(0.2, 0, 0, 1), background-color 0.12s cubic-bezier(0.2, 0, 0, 1), color 0.12s cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nb-card.nb-clickable:hover,
+  .nb-panel.nb-clickable:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 6px 6px 0px var(--hard-shadow);
+  }
+}
+
+.nb-card.nb-clickable:active,
+.nb-panel.nb-clickable:active {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0px var(--hard-shadow);
+}
+
+/* ------------------------------------------------------------------
+   Global card / button defaults
+   Any element built with the 2px ink rule and a surface colour gets the
+   rounded, hard-shadow neo-brutalist look without per-component edits.
+   ------------------------------------------------------------------ */
+.bg-\[var\(--paper\)\].border-2 {
+  border-radius: 16px;
+  box-shadow: 4px 4px 0px var(--hard-shadow);
+}
+
+.bg-\[var\(--paper-2\)\].border-2 {
+  border-radius: 12px;
+  box-shadow: 3px 3px 0px var(--hard-shadow);
+}
+
+input.border-2,
+textarea.border-2,
+select.border-2,
+input.border,
+textarea.border,
+select.border {
+  border-radius: 12px !important;
+  border: 2px solid var(--hard-shadow);
+  box-shadow: 2px 2px 0px var(--hard-shadow) !important;
+}
+
+button.border-2 {
+  border-radius: 10px;
+  box-shadow: 3px 3px 0px var(--hard-shadow);
+  transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.12s cubic-bezier(0.2, 0, 0, 1), background-color 0.12s cubic-bezier(0.2, 0, 0, 1), color 0.12s cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.border-2:hover:not(:disabled) {
+    transform: translate(-2px, -2px);
+    box-shadow: 6px 6px 0px var(--hard-shadow);
+  }
+}
+
+button.border-2:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0px var(--hard-shadow);
+}
+
 /* High contrast accessibility mode */
 html.high-contrast {
   filter: contrast(115%);
 }
 
-/* Inputs below 16px make iOS Safari zoom the whole page on focus. The fix is
-   the font size, never user-scalable=no. */
+/* Visible keyboard focus ring for every control, including ones styled with outline-none. */
+:where(a, button, input, select, textarea, summary, [role="button"], [tabindex]):focus-visible {
+  outline: 3px solid var(--ink) !important;
+  outline-offset: 3px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .tool-cell,
+  .btn-ink,
+  .btn-signal,
+  .nb-card.nb-clickable,
+  .nb-panel.nb-clickable,
+  button.border-2 {
+    transform: none !important;
+  }
+}
+
+/* Inputs below 16px make iOS Safari zoom the whole page on focus. */
 @media (pointer: coarse) {
   input,
   textarea,

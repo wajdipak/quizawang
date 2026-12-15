@@ -27,6 +27,9 @@ export const DocumentViewerModal: React.FC<Props> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-6 animate-in fade-in duration-200">
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Lihat dokumen"
         className={`bg-white  rounded-3xl shadow-2xl border border-slate-200  flex flex-col transition-all duration-300 w-full ${
           isFullscreen ? 'h-full max-h-none rounded-none' : 'max-w-5xl h-[90vh]'
         }`}
@@ -62,6 +65,7 @@ export const DocumentViewerModal: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setIsFullscreen(!isFullscreen)}
+              aria-label={isFullscreen ? 'Kecilkan tampilan' : 'Layar penuh'}
               className="p-2 rounded-xl text-slate-600  hover:bg-slate-200  transition-colors cursor-pointer hidden sm:block"
               title={isFullscreen ? 'Kecilkan' : 'Layar Penuh'}
             >
@@ -71,6 +75,7 @@ export const DocumentViewerModal: React.FC<Props> = ({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Tutup dokumen"
               className="p-2 rounded-xl text-slate-400 hover:text-slate-700  hover:bg-slate-200  transition-colors cursor-pointer"
               title="Tutup"
             >

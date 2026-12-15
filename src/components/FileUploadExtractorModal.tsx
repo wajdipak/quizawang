@@ -468,7 +468,7 @@ LATIHAN SOAL EVALUASI:
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4 md:p-6 overflow-y-auto">
- <div className="bg-white  rounded-2xl sm:rounded-3xl max-w-2xl w-full max-h-[94vh] flex flex-col shadow-2xl border border-slate-200  animate-in fade-in zoom-in-95 my-auto transition-colors">
+ <div role="dialog" aria-modal="true" aria-label="Ekstrak soal dari file" className="bg-white  rounded-2xl sm:rounded-3xl max-w-2xl w-full max-h-[94vh] flex flex-col shadow-2xl border border-slate-200  animate-in fade-in zoom-in-95 my-auto transition-colors">
         
         {/* Header */}
  <div className="p-4 sm:p-6 border-b border-slate-100  flex items-center justify-between">
@@ -489,6 +489,7 @@ LATIHAN SOAL EVALUASI:
           <button
             type="button"
             onClick={onClose}
+            aria-label="Tutup dialog ekstrak soal"
             className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-slate-700  hover:bg-slate-100  transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />

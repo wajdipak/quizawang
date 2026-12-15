@@ -121,6 +121,7 @@ export function subscribeQuizzesRealtime(
           await batch.commit();
 
           saveStoredQuizzes(toSeed);
+          backfillQuizCodeMappings(toSeed);
           onUpdate(toSeed);
           updateSyncState({ isConnected: true, isSyncing: false, lastSyncedAt: new Date(), error: null });
           return;
@@ -128,6 +129,9 @@ export function subscribeQuizzesRealtime(
 
         const items: Quiz[] = [];
         snapshot.forEach((docSnap) => {
+          // Dokumen pengaturan kategori ikut tersimpan di koleksi ini (lihat
+          // saveQuizCategorySettings), tapi bukan kuis: jangan tampilkan ke UI.
+          if (docSnap.id === QUIZ_CATEGORY_SETTINGS_ID) return;
           items.push(docSnap.data() as Quiz);
         });
 
@@ -136,6 +140,7 @@ export function subscribeQuizzesRealtime(
 
         // Update local cache
         saveStoredQuizzes(items);
+        backfillQuizCodeMappings(items);
         onUpdate(items);
         updateSyncState({ isConnected: true, isSyncing: false, lastSyncedAt: new Date(), error: null });
       } catch (err) {
@@ -228,6 +233,13 @@ export async function saveQuizToFirebase(quiz: Quiz): Promise<void> {
     const docRef = doc(db, collectionPath, quiz.id);
     await setDoc(docRef, sanitizeForFirestore(quiz), { merge: true });
 
+    // Peta kode -> id kuis untuk pencarian siswa tanpa membuka daftar kuis.
+    try {
+      await setDoc(doc(db, 'quiz_codes', quiz.code.trim().toUpperCase()), { quizId: quiz.id });
+    } catch (mapErr) {
+      console.warn('[Firebase] Failed to save quiz code lookup:', mapErr);
+    }
+
     // Update local cache as well
     const current = loadStoredQuizzes();
     const idx = current.findIndex((q) => q.id === quiz.id);
@@ -288,8 +300,27 @@ export interface QuizCategorySettings {
   colors: Record<string, string>;
 }
 
-const CATEGORY_SETTINGS_COLLECTION = 'settings';
-const CATEGORY_SETTINGS_DOC_ID = 'quiz_categories';
+// Pengaturan kategori disimpan sebagai satu dokumen di koleksi `quizzes`.
+// Koleksi ini sudah boleh ditulis aplikasi tanpa aturan Firestore baru, jadi
+// guru tidak perlu mengubah apa pun di Firebase Console.
+const CATEGORY_SETTINGS_COLLECTION = 'quizzes';
+export const QUIZ_CATEGORY_SETTINGS_ID = '__quiz_category_settings__';
+const CATEGORY_SETTINGS_DOC_ID = QUIZ_CATEGORY_SETTINGS_ID;
+
+// Kode kuis yang sudah pernah dicoba dipetakan di sesi ini, agar tidak menulis berulang.
+const attemptedQuizCodeMappings = new Set<string>();
+
+// Lengkapi peta kode -> id kuis untuk kuis lama yang belum punya dokumen quiz_codes.
+function backfillQuizCodeMappings(quizzes: Quiz[]): void {
+  quizzes.forEach((quiz) => {
+    const code = (quiz.code || '').trim().toUpperCase();
+    if (!code || !quiz.id || attemptedQuizCodeMappings.has(code)) return;
+    attemptedQuizCodeMappings.add(code);
+    setDoc(doc(db, 'quiz_codes', code), { quizId: quiz.id }).catch((err) => {
+      console.warn('[Firebase] Failed to backfill quiz code lookup:', err);
+    });
+  });
+}
 
 /** Ikuti perubahan daftar kategori & warna dari server, supaya sama di semua perangkat. */
 export function subscribeQuizCategorySettings(
@@ -326,7 +357,19 @@ export async function saveQuizCategorySettings(settings: QuizCategorySettings): 
   try {
     await setDoc(
       docRef,
-      sanitizeForFirestore({ ...settings, updatedAt: new Date().toISOString() }),
+      sanitizeForFirestore({
+        // Field wajib dokumen kuis ikut diisi supaya aturan Firestore yang sudah
+        // ada tetap menerima tulisan ini.
+        id: QUIZ_CATEGORY_SETTINGS_ID,
+        code: '__CATEGORY_SETTINGS__',
+        title: 'Pengaturan Kategori Kuis',
+        subject: 'Sistem',
+        questions: [],
+        isActive: false,
+        categories: settings.categories,
+        colors: settings.colors,
+        updatedAt: new Date().toISOString()
+      }),
       { merge: true }
     );
   } catch (err) {
@@ -436,11 +479,11 @@ export async function loadQuizById(quizId: string): Promise<Quiz | null> {
 /** Cari kuis lewat kode PIN-nya (fallback bila PIN bukan kode sesi guru). */
 export async function findQuizByCode(code: string): Promise<Quiz | null> {
   try {
-    const snapshot = await getDocs(
-      query(collection(db, 'quizzes'), where('code', '==', code), limit(1))
-    );
-    if (snapshot.empty) return null;
-    return snapshot.docs[0].data() as Quiz;
+    const mapping = await getDoc(doc(db, 'quiz_codes', code.trim().toUpperCase()));
+    if (!mapping.exists()) return null;
+    const quizId = (mapping.data() as { quizId?: string }).quizId;
+    if (!quizId) return null;
+    return await loadQuizById(quizId);
   } catch (err) {
     console.error('[Firebase] Error looking up quiz by code:', err);
     throw err instanceof Error ? err : new Error(String(err));

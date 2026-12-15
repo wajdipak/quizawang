@@ -81,6 +81,7 @@ before(async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await setDoc(doc(db, 'quizzes/quiz-1'), QUIZ);
+    await setDoc(doc(db, 'quiz_codes/AWG123'), { quizId: 'quiz-1' });
     await setDoc(doc(db, 'submissions/sub-1'), SUBMISSION);
     await setDoc(doc(db, 'quiz_sessions/sess-1'), SESSION);
   });
@@ -117,6 +118,16 @@ describe('akun guru', () => {
   test('boleh menghapus kuis', async () => {
     await assertSucceeds(deleteDoc(doc(teacherDb, 'quizzes/quiz-guru')));
   });
+
+  test('boleh membuat sesi ujian', async () => {
+    await assertSucceeds(
+      setDoc(doc(teacherDb, 'quiz_sessions/sess-guru'), {
+        ...SESSION,
+        id: 'sess-guru',
+        code: 'CLS999'
+      })
+    );
+  });
 });
 
 describe('siswa tanpa login', () => {
@@ -124,8 +135,16 @@ describe('siswa tanpa login', () => {
     await assertSucceeds(getDoc(doc(studentDb, 'quizzes/quiz-1')));
   });
 
-  test('boleh melihat daftar kuis', async () => {
-    await assertSucceeds(getDocs(collection(studentDb, 'quizzes')));
+  test('tidak boleh melihat daftar kuis lengkap (berisi kunci jawaban)', async () => {
+    await assertFails(getDocs(collection(studentDb, 'quizzes')));
+  });
+
+  test('boleh mencari id kuis lewat kode kuis', async () => {
+    await assertSucceeds(getDoc(doc(studentDb, 'quiz_codes/AWG123')));
+  });
+
+  test('tidak boleh melihat daftar peta kode kuis', async () => {
+    await assertFails(getDocs(collection(studentDb, 'quiz_codes')));
   });
 
   test('boleh mengirim lembar jawaban', async () => {
@@ -174,7 +193,55 @@ describe('siswa tanpa login', () => {
     );
   });
 
+  test('tidak boleh mengubah status mulai ujian', async () => {
+    await assertFails(
+      updateDoc(doc(studentDb, 'quiz_sessions/sess-1'), {
+        isExamStarted: true
+      })
+    );
+  });
+
+  test('tidak boleh membuat sesi ujian', async () => {
+    await assertFails(
+      setDoc(doc(studentDb, 'quiz_sessions/sess-siswa'), {
+        ...SESSION,
+        id: 'sess-siswa',
+        code: 'PALSU1'
+      })
+    );
+  });
+
   test('tidak boleh menghapus sesi ujian', async () => {
     await assertFails(deleteDoc(doc(studentDb, 'quiz_sessions/sess-1')));
+  });
+
+  test('tidak boleh mengirim hasil dengan nilai di luar 0-100', async () => {
+    await assertFails(
+      setDoc(doc(studentDb, 'submissions/sub-nilai-palsu'), {
+        ...SUBMISSION,
+        id: 'sub-nilai-palsu',
+        score: 150
+      })
+    );
+  });
+
+  test('tidak boleh mengirim hasil dengan field tambahan', async () => {
+    await assertFails(
+      setDoc(doc(studentDb, 'submissions/sub-field-palsu'), {
+        ...SUBMISSION,
+        id: 'sub-field-palsu',
+        catatanLain: 'isi bebas'
+      })
+    );
+  });
+
+  test('tidak boleh mengirim hasil dengan kode kuis yang salah', async () => {
+    await assertFails(
+      setDoc(doc(studentDb, 'submissions/sub-kode-palsu'), {
+        ...SUBMISSION,
+        id: 'sub-kode-palsu',
+        quizCode: 'SALAH1'
+      })
+    );
   });
 });

@@ -507,7 +507,7 @@ export const TeacherQuizManager: React.FC<Props> = ({
           ) : (
             <div className="space-y-2">
               {activeSessions.map(s => (
-                <div key={s.id} className="flex justify-between items-center gap-3 text-[0.8125rem] px-3 py-2.5 border-2 border-[var(--line)] bg-[var(--paper-2)] cursor-pointer hover:bg-[var(--paper-3)] transition-colors" onClick={() => onManageSession(s)}>
+                <div key={s.id} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onManageSession(s); } }} className="flex justify-between items-center gap-3 text-[0.8125rem] px-3 py-2.5 border-2 border-[var(--line)] bg-[var(--paper-2)] cursor-pointer hover:bg-[var(--paper-3)] transition-colors" onClick={() => onManageSession(s)}>
                   <span className="font-semibold truncate min-w-0">
                     {s.quizTitle}
                     {!quizIds.has(s.quizId) && (
@@ -545,7 +545,7 @@ export const TeacherQuizManager: React.FC<Props> = ({
           ) : (
             <div className="space-y-2">
               {scheduledSessions.map(s => (
-                <div key={s.id} className="flex justify-between items-center gap-3 text-[0.8125rem] px-3 py-2.5 border-2 border-[var(--line)] bg-[var(--paper-2)] cursor-pointer hover:bg-[var(--paper-3)] transition-colors" onClick={() => onManageSession(s)}>
+                <div key={s.id} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onManageSession(s); } }} className="flex justify-between items-center gap-3 text-[0.8125rem] px-3 py-2.5 border-2 border-[var(--line)] bg-[var(--paper-2)] cursor-pointer hover:bg-[var(--paper-3)] transition-colors" onClick={() => onManageSession(s)}>
                   <span className="font-semibold truncate min-w-0">
                     {s.quizTitle}
                     {!quizIds.has(s.quizId) && (

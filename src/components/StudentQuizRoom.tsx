@@ -29,7 +29,12 @@ interface Props {
   sessions?: QuizSession[];
   /** Pesan koneksi/kuota yang sebenarnya dari Firestore, bila ada. */
   readError?: string | null;
+  /** Pesan dari App, mis. kuis dari tautan sudah diarsipkan. */
+  notice?: string | null;
 }
+
+const ARCHIVED_QUIZ_MESSAGE =
+  'Kuis ini sudah diarsipkan oleh guru, jadi tidak bisa dikerjakan lagi. Minta kode PIN kuis lain kepada guru Anda.';
 
 export const StudentQuizRoom: React.FC<Props> = ({
   initialQuiz,
@@ -38,7 +43,8 @@ export const StudentQuizRoom: React.FC<Props> = ({
   onBackToHome,
   isStandaloneExam = false,
   sessions = [],
-  readError = null
+  readError = null,
+  notice = null
 }) => {
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(initialQuiz || null);
   const [activeSession, setActiveSession] = useState<QuizSession | null>(null);
@@ -58,10 +64,20 @@ export const StudentQuizRoom: React.FC<Props> = ({
   }, [sessions, initialQuiz]);
 
   useEffect(() => {
-    if (initialQuiz) {
-      setActiveQuiz(initialQuiz);
-      setPinInput(initialQuiz.code);
+    if (notice) setErrorMessage(notice);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!initialQuiz) return;
+    // Kuis arsip tidak boleh dibuka, walau tautan lama masih menyimpannya.
+    if (initialQuiz.isArchived) {
+      setActiveQuiz(null);
+      setActiveSession(null);
+      setErrorMessage(ARCHIVED_QUIZ_MESSAGE);
+      return;
     }
+    setActiveQuiz(initialQuiz);
+    setPinInput(initialQuiz.code);
   }, [initialQuiz]);
 
   // Satu pintu pencarian kuis untuk PIN, kode kuis, dan daftar sesi.
@@ -90,6 +106,19 @@ export const StudentQuizRoom: React.FC<Props> = ({
     return 'quizId' in lookup ? loadQuizById(lookup.quizId) : findQuizByCode(lookup.code);
   };
 
+  // Tolak kuis arsip di semua pintu masuk siswa: PIN sesi, kode kuis, tautan, dan daftar sesi.
+  const guardQuiz = (quiz: Quiz | null, notFoundMessage: string): Quiz | null => {
+    if (!quiz) {
+      setErrorMessage(notFoundMessage);
+      return null;
+    }
+    if (quiz.isArchived) {
+      setErrorMessage(ARCHIVED_QUIZ_MESSAGE);
+      return null;
+    }
+    return quiz;
+  };
+
   const handleSelectQuizByPin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
@@ -108,26 +137,24 @@ export const StudentQuizRoom: React.FC<Props> = ({
         (await findQuizSessionByCode(cleanPin));
 
       if (session) {
-        const quiz = await resolveQuiz({ quizId: session.quizId });
-        if (!quiz) {
-          setErrorMessage('Kuis untuk sesi ini tidak ditemukan di server.');
-          return;
-        }
+        const quiz = guardQuiz(
+          await resolveQuiz({ quizId: session.quizId }),
+          'Kuis untuk sesi ini tidak ditemukan di server.'
+        );
+        if (!quiz) return;
         setActiveSession(session);
         setActiveQuiz(quiz);
         return;
       }
 
       // 2. Fallback: PIN adalah kode kuis itu sendiri.
-      const matched = await resolveQuiz({ code: cleanPin });
-      if (!matched) {
-        setErrorMessage(
-          readError
-            ? `Kode PIN "${cleanPin}" belum bisa diperiksa: ${readError}`
-            : `Kode PIN "${cleanPin}" tidak ditemukan atau kuis belum diaktifkan guru.`
-        );
-        return;
-      }
+      const matched = guardQuiz(
+        await resolveQuiz({ code: cleanPin }),
+        readError
+          ? `Kode PIN "${cleanPin}" belum bisa diperiksa: ${readError}`
+          : `Kode PIN "${cleanPin}" tidak ditemukan atau kuis belum diaktifkan guru.`
+      );
+      if (!matched) return;
 
       if (!matched.questions || matched.questions.length === 0) {
         setErrorMessage('Kuis ini belum memiliki butir soal.');
@@ -148,11 +175,11 @@ export const StudentQuizRoom: React.FC<Props> = ({
     setErrorMessage(null);
     setIsCheckingPin(true);
     try {
-      const quiz = await resolveQuiz({ quizId: session.quizId });
-      if (!quiz) {
-        setErrorMessage('Kuis untuk sesi ini tidak ditemukan di server.');
-        return;
-      }
+      const quiz = guardQuiz(
+        await resolveQuiz({ quizId: session.quizId }),
+        'Kuis untuk sesi ini tidak ditemukan di server.'
+      );
+      if (!quiz) return;
       setActiveSession(session);
       setActiveQuiz(quiz);
     } catch (err) {
@@ -268,18 +295,19 @@ export const StudentQuizRoom: React.FC<Props> = ({
         {/* PIN Entry Form */}
         <form onSubmit={handleSelectQuizByPin} className="space-y-4">
           <div className="space-y-1.5">
- <label className="text-xs font-bold text-slate-700  block text-center">
+ <label htmlFor="student-pin-input" className="text-xs font-bold text-slate-700  block text-center">
               Masukkan Kode PIN Kuis:
             </label>
             <div className="max-w-xs mx-auto">
               <input
+                id="student-pin-input"
                 type="text"
                 required
                 maxLength={12}
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value.toUpperCase())}
                 placeholder="CLS482"
-                className="w-full text-center font-mono font-black text-2xl sm:text-3xl tracking-[0.18em] py-3 px-4 border-2 border-[var(--line)] bg-[var(--paper-2)] text-[var(--ink)] focus:outline-2 focus:outline-[var(--ink)] focus:outline-offset-2 uppercase placeholder:text-[var(--ink-soft)] placeholder:text-lg placeholder:tracking-[0.1em]"
+                className="w-full text-center font-mono font-black text-2xl sm:text-3xl tracking-[0.18em] py-3 px-4 rounded-xl border-2 border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] shadow-[2px_2px_0_var(--line)] focus:outline-2 focus:outline-[var(--ink)] focus:outline-offset-2 uppercase placeholder:text-[var(--ink-soft)] placeholder:text-lg placeholder:tracking-[0.1em]"
               />
             </div>
  <p className="text-xs sm:text-sm text-center text-slate-400 ">

@@ -188,7 +188,7 @@ export const QuizModeSelectModal: React.FC<Props> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-in fade-in duration-200">
- <div className="bg-white  rounded-3xl max-w-4xl w-full border border-slate-200  shadow-2xl overflow-hidden flex flex-col my-auto max-h-[92vh]">
+ <div role="dialog" aria-modal="true" aria-label="Pilih mode uji soal" className="bg-white  rounded-3xl max-w-4xl w-full border border-slate-200  shadow-2xl overflow-hidden flex flex-col my-auto max-h-[92vh]">
         
         {/* Modal Top Header */}
         <div className="p-4 sm:p-6 bg-gradient-to-r from-teal-600 via-cyan-600 to-blue-700 text-white flex items-center justify-between shrink-0">
@@ -211,6 +211,7 @@ export const QuizModeSelectModal: React.FC<Props> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Tutup modal"
             className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
             title="Tutup Modal"
           >

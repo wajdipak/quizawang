@@ -39,7 +39,7 @@ export const ShareQuizModal: React.FC<Props> = ({ quiz, onClose, onPlay }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto">
- <div className="bg-white  rounded-2xl sm:rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-slate-200  animate-in fade-in zoom-in-95 space-y-4 sm:space-y-6 my-auto transition-colors">
+ <div role="dialog" aria-modal="true" aria-label="Bagikan kuis" className="bg-white  rounded-2xl sm:rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-slate-200  animate-in fade-in zoom-in-95 space-y-4 sm:space-y-6 my-auto transition-colors">
         
         {/* Header */}
  <div className="flex items-center justify-between border-b border-slate-100  pb-3">
@@ -59,6 +59,7 @@ export const ShareQuizModal: React.FC<Props> = ({ quiz, onClose, onPlay }) => {
           <button
             type="button"
             onClick={onClose}
+            aria-label="Tutup dialog bagikan"
             className="p-1 sm:p-1.5 rounded-xl text-slate-400 hover:text-slate-700  hover:bg-slate-100  transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -114,12 +115,13 @@ export const ShareQuizModal: React.FC<Props> = ({ quiz, onClose, onPlay }) => {
 
         {/* Share Direct Link */}
         <div className="space-y-2">
- <label className="text-xs font-bold text-slate-700  flex items-center justify-between">
+ <label htmlFor="share-quiz-link" className="text-xs font-bold text-slate-700  flex items-center justify-between">
             <span>Tautan Langsung Pengerjaan Siswa:</span>
  <span className="text-[11px] font-semibold text-teal-600 ">Otomatis langsung ke Sesi 1</span>
           </label>
           <div className="flex items-center gap-2">
             <input
+              id="share-quiz-link"
               type="text"
               readOnly
               value={shareUrl}

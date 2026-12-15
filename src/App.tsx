@@ -117,6 +117,7 @@ export default function App() {
   const [fileUploadOpen, setFileUploadOpen] = useState(false);
 
   const [studentActiveQuiz, setStudentActiveQuiz] = useState<Quiz | null>(null);
+  const [studentNotice, setStudentNotice] = useState<string | null>(null);
   const [interactiveSessionQuiz, setInteractiveSessionQuiz] = useState<{
     quiz: Quiz;
     settings: QuizSessionSettings;
@@ -168,8 +169,18 @@ export default function App() {
         const quiz = session
           ? await loadQuizById(session.quizId)
           : await findQuizByCode(urlCode.toUpperCase());
-        if (!cancelled && quiz) setStudentActiveQuiz(quiz);
-        if (!cancelled && !quiz) setSyncError(null);
+        if (cancelled) return;
+        // Tautan lama ke kuis arsip harus ditolak, bukan dibuka.
+        if (quiz?.isArchived) {
+          setStudentNotice(
+            'Kuis ini sudah diarsipkan oleh guru, jadi tidak bisa dikerjakan lagi. Minta kode PIN kuis lain kepada guru Anda.'
+          );
+          setStudentActiveQuiz(null);
+          return;
+        }
+        setStudentNotice(null);
+        if (quiz) setStudentActiveQuiz(quiz);
+        else setSyncError(null);
       } catch (err) {
         console.error('[Firebase] Failed to resolve student exam link:', err);
         if (!cancelled) setSyncError(describeFirestoreReadError(err));
@@ -212,7 +223,7 @@ export default function App() {
           setIsStudentLinkMode(true);
           setActiveTab('ruang-siswa');
         const found = syncedQuizzes.find(
-          (q) => q.code.toUpperCase() === urlCode.toUpperCase()
+          (q) => q.code.toUpperCase() === urlCode.toUpperCase() && !q.isArchived
         );
         if (found) setStudentActiveQuiz(found);
       }
@@ -573,6 +584,7 @@ export default function App() {
             availableQuizzes={[]}
             sessions={quizSessions}
             readError={syncError}
+            notice={studentNotice}
             onSubmissionComplete={handleSubmissionComplete}
             isStandaloneExam={true}
             onBackToHome={() => {}}
@@ -596,9 +608,7 @@ export default function App() {
     );
   }
 
-  // TEMPORARY: teacher login is switched off so the teacher workspace can be reviewed
-  // in preview without a Firebase account. Flip to true to restore the gate.
-  // LoginPage.tsx and the checks below are untouched.
+  // Guru wajib masuk dengan akun admin sebelum membuka portal guru.
   const TEACHER_LOGIN_ENABLED = true;
 
   if (TEACHER_LOGIN_ENABLED && !user) {
@@ -664,6 +674,7 @@ export default function App() {
             availableQuizzes={[]}
             sessions={quizSessions}
             readError={syncError}
+            notice={studentNotice}
             onSubmissionComplete={handleSubmissionComplete}
             isStandaloneExam={true}
             onBackToHome={() => {}}
@@ -802,6 +813,7 @@ export default function App() {
                 availableQuizzes={quizzes.filter((q) => q.isActive && !q.isArchived)}
                 sessions={quizSessions}
                 readError={syncError}
+                notice={studentNotice}
                 onSubmissionComplete={handleSubmissionComplete}
                 isStandaloneExam={false}
                 onBackToHome={() => {

@@ -106,7 +106,7 @@ export const TeacherLiveSessionModal: React.FC<Props> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-in fade-in duration-200">
- <div className="bg-white  rounded-3xl max-w-3xl w-full border border-slate-200  shadow-2xl overflow-hidden flex flex-col my-auto max-h-[90vh]">
+ <div role="dialog" aria-modal="true" aria-label="Ruang kontrol guru" className="bg-white  rounded-3xl max-w-3xl w-full border border-slate-200  shadow-2xl overflow-hidden flex flex-col my-auto max-h-[90vh]">
         
         {/* Header */}
         <div className="p-4 sm:p-6 bg-gradient-to-r from-teal-600 via-cyan-600 to-indigo-700 text-white flex items-center justify-between shrink-0">
@@ -129,6 +129,7 @@ export const TeacherLiveSessionModal: React.FC<Props> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Tutup ruang kontrol"
             className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
             title="Tutup Ruang Kontrol"
           >

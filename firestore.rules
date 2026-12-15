@@ -26,36 +26,67 @@ service cloud.firestore {
         && data.isActive is bool;
     }
 
+    function submissionQuizPath(quizId) {
+      return /databases/$(database)/documents/quizzes/$(quizId);
+    }
+
     function isValidSubmission(data) {
-      return data.keys().hasAll(['id', 'quizId', 'quizCode', 'studentName', 'studentClass', 'answers', 'score'])
+      return data.keys().hasOnly([
+          'id', 'quizId', 'quizCode', 'studentName', 'studentClass', 'studentNis',
+          'studentNote', 'answers', 'score', 'earnedPoints', 'totalPoints',
+          'correctCount', 'totalQuestions', 'isPassed', 'timeSpentSeconds',
+          'submittedAt', 'gameMode', 'violationsCount', 'isDisqualified', 'categoryScores'
+        ])
+        && data.keys().hasAll(['id', 'quizId', 'quizCode', 'studentName', 'studentClass', 'answers', 'score'])
         && data.id is string && data.id.size() <= 128
         && data.quizId is string && data.quizId.size() <= 128
         && data.quizCode is string && data.quizCode.size() <= 32
         && data.studentName is string && data.studentName.size() <= 128
         && data.studentClass is string && data.studentClass.size() <= 128
-        && data.score is number;
-    }
-
-    // Daftar kategori kuis guru + warna aksen, satu dokumen untuk semua perangkat.
-    match /settings/{docId} {
-      allow read: if isValidId(docId);
-      allow create, update: if isTeacher() && isValidId(docId) && request.resource.data.categories is list;
-      allow delete: if isTeacher() && isValidId(docId);
+        && data.answers is map && data.answers.size() <= 200
+        && data.score is number && data.score >= 0 && data.score <= 100
+        && (!data.keys().hasAny(['studentNis']) || (data.studentNis is string && data.studentNis.size() <= 64))
+        && (!data.keys().hasAny(['studentNote']) || (data.studentNote is string && data.studentNote.size() <= 500))
+        && (!data.keys().hasAny(['earnedPoints']) || (data.earnedPoints is number && data.earnedPoints >= 0 && data.earnedPoints <= 100))
+        && (!data.keys().hasAny(['totalPoints']) || (data.totalPoints is number && data.totalPoints >= 0 && data.totalPoints <= 100))
+        && (!data.keys().hasAny(['correctCount']) || (data.correctCount is number && data.correctCount >= 0 && data.correctCount <= 100))
+        && (!data.keys().hasAny(['totalQuestions']) || (data.totalQuestions is number && data.totalQuestions >= 0 && data.totalQuestions <= 100))
+        && (!data.keys().hasAny(['isPassed']) || data.isPassed is bool)
+        && (!data.keys().hasAny(['timeSpentSeconds']) || (data.timeSpentSeconds is number && data.timeSpentSeconds >= 0))
+        && (!data.keys().hasAny(['submittedAt']) || data.submittedAt is string)
+        && (!data.keys().hasAny(['gameMode']) || (data.gameMode is string && data.gameMode.size() <= 32))
+        && (!data.keys().hasAny(['violationsCount']) || (data.violationsCount is number && data.violationsCount >= 0))
+        && (!data.keys().hasAny(['isDisqualified']) || data.isDisqualified is bool)
+        && (!data.keys().hasAny(['categoryScores']) || data.categoryScores is map)
+        // Hasil hanya boleh untuk kuis yang ada, belum diarsipkan, dan kodenya cocok.
+        && exists(submissionQuizPath(data.quizId))
+        && get(submissionQuizPath(data.quizId)).data.code == data.quizCode
+        && get(submissionQuizPath(data.quizId)).data.get('isArchived', false) == false;
     }
 
     match /quizzes/{quizId} {
-      // Dibaca siswa tanpa login karena portal ujian memuat soal dari sini.
+      // Soal dibaca siswa tanpa login lewat dokumen kuis (tautan/sesi), jadi get dibuka.
       allow get: if isValidId(quizId);
-      allow list: if true;
+      // Daftar penuh berisi kunci jawaban: hanya guru yang boleh membaca daftar.
+      allow list: if isTeacher();
       allow create, update: if isTeacher() && isValidId(quizId) && isValidQuiz(request.resource.data);
       allow delete: if isTeacher() && isValidId(quizId);
+    }
+
+    // Peta kode kuis -> id kuis, supaya siswa tetap bisa mencari lewat kode
+    // tanpa membuka daftar kuis lengkap.
+    match /quiz_codes/{code} {
+      allow get: if isValidId(code);
+      allow list, create, update, delete: if isTeacher() && isValidId(code);
     }
 
     match /submissions/{submissionId} {
       // Hasil siswa hanya boleh dibaca akun guru, bukan siswa lain.
       allow get, list: if isTeacher();
-      // Siswa tanpa login tetap harus bisa mengirim lembar jawabannya sendiri.
-      allow create: if isValidId(submissionId) && isValidSubmission(request.resource.data);
+      // Siswa tanpa login tetap bisa mengirim lembar jawabannya sendiri.
+      allow create: if isValidId(submissionId)
+        && request.resource.data.id == submissionId
+        && isValidSubmission(request.resource.data);
       allow update, delete: if isTeacher() && isValidId(submissionId);
     }
 
@@ -71,8 +102,17 @@ service cloud.firestore {
 
     match /quiz_sessions/{sessionId} {
       allow get, list: if true;
-      // Siswa menambahkan dirinya ke connectedStudents saat masuk ruang tunggu.
-      allow create, update: if isValidId(sessionId) && isValidQuizSession(request.resource.data);
+      // Hanya guru yang membuat sesi dan mengubah status/jadwal ujian.
+      allow create: if isTeacher() && isValidId(sessionId)
+        && request.resource.data.id == sessionId
+        && isValidQuizSession(request.resource.data);
+      // Siswa tanpa login hanya boleh menambah dirinya ke connectedStudents.
+      allow update: if isValidId(sessionId) && (
+        (isTeacher() && isValidQuizSession(request.resource.data))
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['connectedStudents'])
+          && request.resource.data.connectedStudents is list
+          && request.resource.data.connectedStudents.size() <= 300)
+      );
       allow delete: if isTeacher() && isValidId(sessionId);
     }
   }

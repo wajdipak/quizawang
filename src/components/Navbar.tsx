@@ -33,6 +33,8 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab, savedQuizCoun
               <img 
                 src="/logo-awang-quiz.png" 
                 alt="Logo Awang Long Quiz" 
+                width={36}
+                height={36}
                 className="w-8 h-8 sm:w-9 sm:h-9 object-contain  "
               />
               <span className="poster-display text-xl sm:text-2xl leading-none whitespace-nowrap">

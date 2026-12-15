@@ -104,6 +104,15 @@ function getFallbackMaterial(topic: string): string {
   return `BAHAN BACAAN & RINGKASAN MATERI: ${topic}\n\n1. Konsep Utama\nTopik mengenai "${topic}" membahas prinsip-prinsip fundamental, definisi esensial, serta analisis kontekstual yang mendalam.\n\n2. Poin Pembelajaran\n- Memahami terminologi dan ruang lingkup ${topic}.\n- Menelaah penerapan nyata serta studi kasus terkait.\n- Menguji pemahaman melalui evaluasi butir-butir soal latihan.\n\nSilakan baca ringkasan materi di atas dengan cermat sebelum mulai mengerjakan ujian kuis.`;
 }
 
+const MAX_QUIZ_QUESTIONS = 100;
+
+// Batas jumlah soal sama dengan batas dokumen kuis di Firestore (maks. 100).
+function clampQuestionCount(value: unknown, fallback = 5): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(Math.max(Math.trunc(n), 1), MAX_QUIZ_QUESTIONS);
+}
+
 function adjustPointsTo100(questions: any[]): any[] {
   if (!questions || questions.length === 0) return [];
   const n = questions.length;
@@ -502,7 +511,7 @@ async function determineActiveAI(): Promise<'gemini' | 'ollama' | 'fallback'> {
 app.get('/api/generate-quiz-stream', aiHeavyRateLimit, async (req: Request, res: Response) => {
   const topic = String(req.query.topic || 'Sejarah Awang Long dan Kutai');
   const gradeLevel = String(req.query.gradeLevel || 'SMP');
-  const count = Math.max(Number(req.query.count) || 5, 1);
+  const count = clampQuestionCount(req.query.count);
   const difficulty = String(req.query.difficulty || 'Sedang');
 
   res.setHeader('Content-Type', 'text/event-stream');
@@ -652,7 +661,7 @@ Contoh skema JSON:
 // JSON Post endpoint for direct AI generation
 app.post('/api/generate-quiz', aiHeavyRateLimit, async (req: Request, res: Response) => {
   const { topic = 'Sejarah Awang Long dan Kutai', gradeLevel = 'SMP', count: rawCount = 5, difficulty = 'Sedang' } = req.body;
-  const count = Math.max(Number(rawCount) || 5, 1);
+  const count = clampQuestionCount(rawCount);
   const activeAI = await determineActiveAI();
 
   if (activeAI === 'fallback') {
@@ -1054,6 +1063,11 @@ app.post('/api/smart-score-quiz', aiHeavyRateLimit, async (req: Request, res: Re
   if (!Array.isArray(questions) || questions.length === 0) {
     return res.status(400).json({ error: 'Tidak ada butir soal yang dikirim untuk penilaian.' });
   }
+  if (questions.length > MAX_QUIZ_QUESTIONS) {
+    return res.status(400).json({
+      error: `Maksimal ${MAX_QUIZ_QUESTIONS} butir soal untuk penilaian pintar.`
+    });
+  }
 
   // Exact 100-point allocator ensuring sum(points) is STRICTLY 100 for any question count
   const allocatePointsStrictly100 = (
@@ -1080,15 +1094,15 @@ app.post('/api/smart-score-quiz', aiHeavyRateLimit, async (req: Request, res: Re
         .map((q, idx) => ({ idx, weight: items[idx].weight, points: q.points }))
         .sort((a, b) => (delta > 0 ? b.weight - a.weight : a.weight - b.weight));
 
-      let i = 0;
-      while (delta !== 0 && i < sorted.length) {
-        const targetIdx = sorted[i].idx;
+      // Batasi putaran agar loop selalu berhenti walau data tidak lazim.
+      const maxPasses = sorted.length * MAX_QUIZ_QUESTIONS;
+      for (let pass = 0; delta !== 0 && pass < maxPasses; pass++) {
+        const targetIdx = sorted[pass % sorted.length].idx;
         const adjustment = delta > 0 ? 1 : -1;
         if (scored[targetIdx].points + adjustment >= 1) {
           scored[targetIdx].points += adjustment;
           delta -= adjustment;
         }
-        i = (i + 1) % sorted.length;
       }
     }
 

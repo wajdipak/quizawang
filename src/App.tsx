@@ -545,7 +545,7 @@ export default function App() {
 
   if (loadingAuth)
     return (
-      <div className="min-h-dvh flex flex-col items-center justify-center gap-3 bg-[var(--paper)]">
+      <div className="min-h-dvh flex flex-col items-center justify-center gap-3 bg-[var(--canvas)]">
         <span className="w-3 h-3 bg-[var(--signal)] border-2 border-[var(--line)]" aria-hidden="true" />
         <span className="poster-label text-[var(--ink-soft)]">Memuat ruang guru…</span>
       </div>
@@ -554,7 +554,7 @@ export default function App() {
   // If accessed via student exam link (e.g. ?exam=CODE or ?code=CODE), render standalone student portal without teacher login
   if (examLink.isStudentLinkMode || (typeof window !== 'undefined' && window.location.pathname === '/siswa')) {
     return (
-      <div className="min-h-dvh bg-[var(--paper)] text-[var(--ink)] flex flex-col font-sans antialiased">
+      <div className="min-h-dvh bg-[var(--canvas)] text-[var(--ink)] flex flex-col font-sans antialiased">
         
         {/* Dedicated Student Header */}
         <header className="sticky top-3.5 z-40 bg-[var(--paper)] border-b-2 border-[var(--line)] pt-[env(safe-area-inset-top)]">
@@ -644,7 +644,7 @@ export default function App() {
 
   if (examLink.isStudentLinkMode) {
     return (
-      <div className="min-h-dvh bg-[var(--paper)] text-[var(--ink)] flex flex-col font-sans antialiased">
+      <div className="min-h-dvh bg-[var(--canvas)] text-[var(--ink)] flex flex-col font-sans antialiased">
         
         {/* Dedicated Student Header */}
         <header className="sticky top-3.5 z-40 bg-[var(--paper)] border-b-2 border-[var(--line)] pt-[env(safe-area-inset-top)]">
@@ -699,7 +699,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-dvh bg-[var(--paper)] text-[var(--ink)] flex flex-col font-sans antialiased selection:bg-teal-200 transition-colors duration-200 pb-[env(safe-area-inset-bottom)]">
+    <div className="min-h-dvh bg-[var(--canvas)] text-[var(--ink)] flex flex-col font-sans antialiased selection:bg-teal-200 transition-colors duration-200 pb-[env(safe-area-inset-bottom)]">
       
       {/* Top Navigation Bar with Teacher Portal Focus */}
       <Navbar

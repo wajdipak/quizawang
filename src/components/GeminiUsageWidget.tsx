@@ -142,21 +142,21 @@ export const GeminiUsageWidget: React.FC<Props> = ({
   const isLimited = data.status === 'rate_limited';
 
   const statusColor = isLimited
-    ? 'text-rose-700  bg-rose-50  border-rose-200 '
+    ? 'text-[#111111] bg-[#ffb3ad] border-[var(--line)]'
     : isWarning
-    ? 'text-amber-800  bg-amber-50  border-amber-200 '
-    : 'text-teal-800  bg-teal-100/80  border-teal-300 ';
+    ? 'text-[#111111] bg-[var(--signal)] border-[var(--line)]'
+    : 'text-[#111111] bg-[var(--teal)] border-[var(--line)]';
 
   if (variant === 'banner') {
     return (
-      <div className="border-2 border-[var(--line)] bg-[var(--paper-2)] overflow-hidden transition-colors">
+      <div className="nb-panel overflow-hidden transition-colors">
         {/* Banner Top Row */}
         <div
           onClick={() => setIsExpanded(!isExpanded)}
           className="p-3.5 sm:p-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-[var(--paper-3)] transition-colors"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 bg-[var(--signal)] text-[#0a0a0a] flex items-center justify-center shrink-0 border-2 border-[var(--line)]">
+            <div className="w-9 h-9 rounded-lg bg-[var(--signal)] text-[#111111] flex items-center justify-center shrink-0 border-2 border-[var(--line)]">
               <Zap className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -164,7 +164,7 @@ export const GeminiUsageWidget: React.FC<Props> = ({
                 <span className="poster-label">
                   Status Kuota Gemini AI
                 </span>
-                <span className={`text-[0.6875rem] font-bold px-2 py-0.5 border ${statusColor}`}>
+                <span className={`text-[0.6875rem] font-bold px-2.5 py-0.5 nb-chip ${statusColor}`}>
                   {isLimited ? 'Batas Tercapai (Jeda Menit)' : isWarning ? 'Mendekati Batas' : 'Siap & Prima'}
                 </span>
               </div>

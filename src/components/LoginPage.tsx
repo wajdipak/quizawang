@@ -47,7 +47,7 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] flex flex-col">
+    <div className="min-h-screen bg-[var(--canvas)] text-[var(--ink)] flex flex-col">
       {/* Masthead */}
       <header className="border-b-2 border-[var(--line)]">
         <div className="max-w-[1400px] mx-auto flex items-stretch">
@@ -94,8 +94,8 @@ export function LoginPage() {
 
           {/* Login panel */}
           <section className="px-4 sm:px-8 py-8 sm:py-12 bg-[var(--paper-2)]">
-            <div className="border-2 border-[var(--line)] bg-[var(--paper)]">
-              <div className="border-b-2 border-[var(--line)] px-4 py-3 flex items-baseline justify-between gap-3">
+            <div className="nb-card overflow-hidden">
+              <div className="border-b-2 border-[var(--line)] bg-[var(--signal)] px-4 py-3 flex items-baseline justify-between gap-3">
                 <h2 className="text-2xl leading-none">Masuk</h2>
                 <span className="poster-label text-[var(--ink-soft)]">01 / Akun</span>
               </div>

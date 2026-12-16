@@ -83,7 +83,7 @@
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#f9f4eb" />
     <script>
       // The app switches theme with a class, not the OS setting, so the status
       // bar colour has to follow html.dark instead of prefers-color-scheme.
@@ -91,7 +91,7 @@
         var meta = document.querySelector('meta[name="theme-color"]');
         function sync() {
           var dark = document.documentElement.classList.contains('dark');
-          if (meta) meta.setAttribute('content', dark ? '#0b0b0b' : '#ffffff');
+          if (meta) meta.setAttribute('content', dark ? '#121212' : '#f9f4eb');
         }
         new MutationObserver(sync).observe(document.documentElement, {
           attributes: true,
@@ -103,7 +103,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700;800;900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media='all'"

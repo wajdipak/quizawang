@@ -266,7 +266,7 @@ export const StudentQuizRoom: React.FC<Props> = ({
   // If no quiz has been chosen yet, show PIN entry / Quiz Selector
   return (
     <div className="max-w-2xl mx-auto space-y-4 sm:space-y-6 animate-in fade-in duration-300">
- <div className="bg-[var(--paper)] p-4 sm:p-6 lg:p-8 border-2 border-[var(--line)] space-y-5 sm:space-y-7">
+ <div className="nb-card p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-7">
         
         {/* Welcome Header */}
         <div className="text-center space-y-1.5 sm:space-y-2">
@@ -339,7 +339,7 @@ export const StudentQuizRoom: React.FC<Props> = ({
                 <div
                   key={quiz.id}
                   onClick={() => setActiveQuiz(quiz)}
-                  className="p-3.5 border-2 border-[var(--line)] bg-[var(--paper)] hover:bg-[var(--signal)] transition-colors cursor-pointer flex items-center justify-between gap-3 group"
+                  className="p-3.5 rounded-xl border-2 border-[var(--line)] bg-[var(--paper)] shadow-[2px_2px_0_var(--line)] hover:bg-[var(--signal)] transition-colors cursor-pointer flex items-center justify-between gap-3 group"
                 >
                   <div className="space-y-0.5">
  <span className="font-bold text-xs text-slate-800  group-hover:text-teal-700  transition-colors block">
@@ -378,7 +378,7 @@ export const StudentQuizRoom: React.FC<Props> = ({
                   onClick={() => {
                     if (!isCheckingPin) void handleOpenSession(session);
                   }}
-                  className="p-3.5 border-2 border-[var(--line)] bg-[var(--paper)] hover:bg-[var(--signal)] transition-colors cursor-pointer flex items-center justify-between gap-3 group"
+                  className="p-3.5 rounded-xl border-2 border-[var(--line)] bg-[var(--paper)] shadow-[2px_2px_0_var(--line)] hover:bg-[var(--signal)] transition-colors cursor-pointer flex items-center justify-between gap-3 group"
                 >
                   <div className="space-y-0.5">
                     <span className="font-bold text-xs text-[var(--ink)] group-hover:text-teal-700 transition-colors block">

@@ -76,8 +76,8 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab, savedQuizCoun
 
             <div className="order-2 lg:order-3 flex shrink-0 items-center gap-2 px-2 sm:px-3 ml-auto">
               <FirebaseSyncBadge />
-              <div className="hidden sm:flex items-center gap-2 border-2 border-[var(--line)] px-2 py-1">
-                <span className="w-2.5 h-2.5 bg-[var(--signal)] shrink-0" aria-hidden="true" />
+              <div className="hidden sm:flex items-center gap-2 rounded-full border-2 border-[var(--line)] bg-[var(--paper)] px-3 py-1.5 shadow-[2px_2px_0_var(--line)]">
+                <span className="w-2.5 h-2.5 rounded-full bg-[var(--teal)] border border-[var(--line)] shrink-0" aria-hidden="true" />
                 <span className="poster-label whitespace-nowrap">Akun Guru</span>
               </div>
             </div>
@@ -101,7 +101,7 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab, savedQuizCoun
                 aria-current={isActive ? 'page' : undefined}
                 className={`flex min-h-[56px] items-center justify-center px-1 py-3 border-r-2 last:border-r-0 border-[var(--line)] transition-colors cursor-pointer active:bg-[var(--paper-3)] ${
                   isActive
-                    ? 'bg-[var(--signal)] text-[#0a0a0a]'
+                    ? 'bg-[var(--signal)] text-[#111111] font-extrabold'
                     : 'bg-[var(--paper)] text-[var(--ink)]'
             }`}
           >

@@ -1306,14 +1306,10 @@ export const InteractiveQuizEngine: React.FC<Props> = ({
                 Soal #{mode === 'MASTERY' ? masteryCurrentQueueIndex + 1 : currentIndex + 1}
               </span>
               <span className="text-slate-400">|</span>
- <span className="font-semibold text-slate-500 ">
+               <span className="font-semibold text-slate-500 ">
                 {currentQuestion.category || 'Umum'}
               </span>
-              {currentQuestion.difficultyTag && (
- <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100  text-slate-600 ">
-                  {currentQuestion.difficultyTag}
-                </span>
-              )}
+
             </div>
 
             {mode !== 'MASTERY' && (

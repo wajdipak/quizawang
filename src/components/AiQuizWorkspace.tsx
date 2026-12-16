@@ -138,8 +138,7 @@ export const AiQuizWorkspace: React.FC<Props> = ({
       const rem = 100 - basePt * qs.length;
       const balanced = qs.map((q, i) => ({
         ...q,
-        points: basePt + (i < rem ? 1 : 0),
-        difficultyTag: 'Seimbang'
+        points: basePt + (i < rem ? 1 : 0)
       }));
       setGeneratedQuiz({ ...generatedQuiz, questions: balanced });
       setSmartScoreNote('Poin diselaraskan seimbang ke total 100 poin!');
@@ -848,11 +847,6 @@ export const AiQuizWorkspace: React.FC<Props> = ({
                           <span className="line-clamp-2">{q.text}</span>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
-                          {q.difficultyTag && (
- <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-50  text-indigo-700  border border-indigo-200  font-medium">
-                              {q.difficultyTag}
-                            </span>
-                          )}
  <span className="text-[10px] font-bold text-teal-700  bg-teal-50  px-1.5 py-0.5 rounded border border-teal-200 ">
                             {q.points || 10}p
                           </span>

@@ -1,4 +1,5 @@
 import { Quiz, StudentSubmission } from '../types/quiz.js';
+import { stripQuestionTags } from './quizLogic.js';
 
 const QUIZZES_STORAGE_KEY = 'awang_long_quizzes_v2';
 const SUBMISSIONS_STORAGE_KEY = 'awang_long_submissions_v2';
@@ -46,7 +47,7 @@ export function loadStoredQuizzes(): Quiz[] {
       return [];
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.map((q: Quiz) => stripQuestionTags(q).quiz) : [];
   } catch {
     return [];
   }

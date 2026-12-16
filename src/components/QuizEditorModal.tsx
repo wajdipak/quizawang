@@ -207,7 +207,7 @@ export const QuizEditorModal: React.FC<Props> = ({
 
     // Exact strict 100-point allocator helper
     const allocate100Points = (
-      items: { question: Question; weight: number; difficultyTag: string; reason: string }[]
+      items: { question: Question; weight: number; reason: string }[]
     ) => {
       const totalWeight = items.reduce((acc, q) => acc + q.weight, 0);
       let allocated = 0;
@@ -215,10 +215,12 @@ export const QuizEditorModal: React.FC<Props> = ({
       const scored = items.map((item) => {
         const rawPoints = Math.max(1, Math.round((item.weight / totalWeight) * 100));
         allocated += rawPoints;
+        const { difficultyTag: _removedTag, ...cleanQuestion } = item.question as Question & {
+          difficultyTag?: string;
+        };
         return {
-          ...item.question,
+          ...cleanQuestion,
           points: rawPoints,
-          difficultyTag: item.difficultyTag,
           explanation: item.question.explanation || item.reason
         };
       });
@@ -268,7 +270,6 @@ export const QuizEditorModal: React.FC<Props> = ({
       // Local pedagogical cognitive assessment if offline / transient API lag
       const items = questions.map((q) => {
         let weight = 2.0;
-        let tag = 'Sedang';
         const text = q.text || '';
         const isHots =
           /mengapa|analisis|kesimpulan|dampak|hubungan|perbandingan|jelaskan mekanisme|faktor penyebab|telaah/i.test(
@@ -280,34 +281,26 @@ export const QuizEditorModal: React.FC<Props> = ({
         if (q.type === 'matching') {
           const pairCount = Array.isArray(q.matchingPairs) ? q.matchingPairs.length : 3;
           weight = 2.6 + Math.min(pairCount * 0.3, 1.2);
-          tag = 'Sulit (HOTS)';
         } else if (isHots || text.length > 130) {
           weight = 3.0;
-          tag = 'Sulit (HOTS)';
         } else if (isFactual) {
           weight = 1.0;
-          tag = 'Mudah';
         } else if (q.type === 'short_answer') {
           weight = 2.0;
-          tag = 'Sedang';
         }
 
         return {
           question: q,
           weight,
-          difficultyTag: tag,
-          reason: `Dinilai sebagai soal ${tag} berdasarkan analisis kognitif.`
+          reason: ''
         };
       });
 
       const scored = allocate100Points(items);
-      const hardCount = scored.filter((q) => q.difficultyTag === 'Sulit (HOTS)').length;
-      const medCount = scored.filter((q) => q.difficultyTag === 'Sedang').length;
-      const easyCount = scored.filter((q) => q.difficultyTag === 'Mudah').length;
 
       setQuestions(scored);
       setAiScoringFeedback(
-        `AI menganalisis ${questions.length} butir soal berdasarkan tingkat kesulitan (${hardCount} Sulit/HOTS, ${medCount} Sedang, ${easyCount} Mudah). Total seluruh skor tepat 100 poin.`
+        `AI menganalisis ${questions.length} butir soal. Total seluruh skor tepat 100 poin.`
       );
       setTimeout(() => setAiScoringFeedback(null), 9000);
     } finally {
@@ -1835,22 +1828,6 @@ export const QuizEditorModal: React.FC<Props> = ({
                           ))}
                         </select>
                       </div>
-
-                      {/* Difficulty Tag if present */}
-                      {q.difficultyTag && (
-                        <span
-                          className={`text-[10px] px-2 py-0.5 rounded-md font-bold border flex items-center gap-1 shadow-2xs ${
-                            /sulit|hots/i.test(q.difficultyTag)
-                              ? 'bg-rose-100  text-rose-800  border-rose-300 '
-                              : /sedang/i.test(q.difficultyTag)
-                              ? 'bg-amber-100  text-amber-800  border-amber-300 '
-                              : 'bg-emerald-100  text-emerald-800  border-emerald-300 '
-                          }`}
-                        >
- <span>{/sulit|hots/i.test(q.difficultyTag) ? '' : /sedang/i.test(q.difficultyTag) ? '' : ''}</span>
-                          <span>{q.difficultyTag}</span>
-                        </span>
-                      )}
 
                       {/* Points */}
                       <div className="flex items-center gap-1 text-xs">

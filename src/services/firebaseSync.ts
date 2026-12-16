@@ -11,8 +11,9 @@ import {
   limit,
   writeBatch
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase.js';
+import { db, auth, handleFirestoreError, OperationType } from '../firebase.js';
 import { Quiz, StudentSubmission, QuizSession } from '../types/quiz.js';
+import { stripQuestionTags } from '../utils/quizLogic.js';
 import {
   loadStoredQuizzes,
   saveStoredQuizzes,
@@ -25,6 +26,22 @@ import {
 // Helper to remove undefined keys so Firestore doesn't reject writes
 function sanitizeForFirestore<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj));
+}
+
+// Hanya akun guru yang boleh menghapus tag soal di Firestore (lihat firestore.rules).
+const TEACHER_UID = 'yQNuogQOmVOrLv6YPkUwaAWIfAn1';
+const attemptedTagCleanupIds = new Set<string>();
+
+// Hapus field difficultyTag dari kuis lama di Firestore, sekali per kuis per sesi.
+function cleanupLegacyQuestionTags(items: { id: string; questions: Quiz['questions'] }[]): void {
+  if (auth.currentUser?.uid !== TEACHER_UID) return;
+  items.forEach(({ id, questions }) => {
+    if (!id || attemptedTagCleanupIds.has(id)) return;
+    attemptedTagCleanupIds.add(id);
+    setDoc(doc(db, 'quizzes', id), { questions }, { merge: true }).catch((err) => {
+      console.warn('[Firebase] Failed to remove legacy question tags:', err);
+    });
+  });
 }
 
 /**
@@ -110,7 +127,9 @@ export function subscribeQuizzesRealtime(
         if (snapshot.empty) {
           // If Firestore is empty, seed from localStorage or initial quizzes
           const local = loadStoredQuizzes();
-          const toSeed = local.length > 0 ? local : INITIAL_QUIZZES;
+          const toSeed = (local.length > 0 ? local : INITIAL_QUIZZES).map(
+            (quiz) => stripQuestionTags(quiz).quiz
+          );
           console.log('[Firebase] Seeding initial quizzes to Firestore...', toSeed.length);
           
           const batch = writeBatch(db);
@@ -135,12 +154,22 @@ export function subscribeQuizzesRealtime(
           items.push(docSnap.data() as Quiz);
         });
 
+        // Buang tag soal lama dari data yang tampil dan dari Firestore.
+        const tagCleanup: { id: string; questions: Quiz['questions'] }[] = [];
+        for (let i = 0; i < items.length; i += 1) {
+          const cleaned = stripQuestionTags(items[i]);
+          if (!cleaned.changed) continue;
+          items[i] = cleaned.quiz;
+          tagCleanup.push({ id: cleaned.quiz.id, questions: cleaned.quiz.questions });
+        }
+
         // Sort by updatedAt or createdAt desc
         items.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
         // Update local cache
         saveStoredQuizzes(items);
         backfillQuizCodeMappings(items);
+        cleanupLegacyQuestionTags(tagCleanup);
         onUpdate(items);
         updateSyncState({ isConnected: true, isSyncing: false, lastSyncedAt: new Date(), error: null });
       } catch (err) {
@@ -230,22 +259,23 @@ export async function saveQuizToFirebase(quiz: Quiz): Promise<void> {
   const collectionPath = 'quizzes';
   try {
     updateSyncState({ isSyncing: true });
-    const docRef = doc(db, collectionPath, quiz.id);
-    await setDoc(docRef, sanitizeForFirestore(quiz), { merge: true });
+    const cleanQuiz = stripQuestionTags(quiz).quiz;
+    const docRef = doc(db, collectionPath, cleanQuiz.id);
+    await setDoc(docRef, sanitizeForFirestore(cleanQuiz), { merge: true });
 
     // Peta kode -> id kuis untuk pencarian siswa tanpa membuka daftar kuis.
     try {
-      await setDoc(doc(db, 'quiz_codes', quiz.code.trim().toUpperCase()), { quizId: quiz.id });
+      await setDoc(doc(db, 'quiz_codes', cleanQuiz.code.trim().toUpperCase()), { quizId: cleanQuiz.id });
     } catch (mapErr) {
       console.warn('[Firebase] Failed to save quiz code lookup:', mapErr);
     }
 
     // Update local cache as well
     const current = loadStoredQuizzes();
-    const idx = current.findIndex((q) => q.id === quiz.id);
+    const idx = current.findIndex((q) => q.id === cleanQuiz.id);
     const updated = idx >= 0
-      ? current.map((q) => (q.id === quiz.id ? quiz : q))
-      : [quiz, ...current];
+      ? current.map((q) => (q.id === cleanQuiz.id ? cleanQuiz : q))
+      : [cleanQuiz, ...current];
     saveStoredQuizzes(updated);
 
     updateSyncState({ isSyncing: false, lastSyncedAt: new Date(), error: null });
@@ -469,7 +499,7 @@ export function subscribeQuizSessionsRealtime(
 export async function loadQuizById(quizId: string): Promise<Quiz | null> {
   try {
     const snapshot = await getDoc(doc(db, 'quizzes', quizId));
-    return snapshot.exists() ? (snapshot.data() as Quiz) : null;
+    return snapshot.exists() ? stripQuestionTags(snapshot.data() as Quiz).quiz : null;
   } catch (err) {
     console.error('[Firebase] Error loading quiz by id:', err);
     throw err instanceof Error ? err : new Error(String(err));

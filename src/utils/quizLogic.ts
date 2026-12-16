@@ -8,6 +8,18 @@ import type {
   StudentAnswerValue
 } from '../types/quiz.js';
 
+/** Buang tag tingkat kesulitan otomatis dari soal lama. */
+export function stripQuestionTags(quiz: Quiz): { quiz: Quiz; changed: boolean } {
+  let changed = false;
+  const questions = (Array.isArray(quiz.questions) ? quiz.questions : []).map((q) => {
+    if (!Object.prototype.hasOwnProperty.call(q, 'difficultyTag')) return q;
+    changed = true;
+    const { difficultyTag: _removed, ...rest } = q as Question & { difficultyTag?: string };
+    return rest as Question;
+  });
+  return changed ? { quiz: { ...quiz, questions }, changed } : { quiz, changed };
+}
+
 /**
  * Data URL gambar sebuah soal. Gambar bisa milik soal itu sendiri (imageUrl) atau
  * gambar bersama yang dipakai beberapa soal lewat Question.imageId -> Quiz.images.

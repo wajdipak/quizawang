@@ -1071,7 +1071,7 @@ app.post('/api/smart-score-quiz', aiHeavyRateLimit, async (req: Request, res: Re
 
   // Exact 100-point allocator ensuring sum(points) is STRICTLY 100 for any question count
   const allocatePointsStrictly100 = (
-    items: { question: any; weight: number; difficultyTag: string; reason: string }[]
+    items: { question: any; weight: number; reason: string }[]
   ) => {
     const totalWeight = items.reduce((acc, q) => acc + q.weight, 0);
     let allocated = 0;
@@ -1079,10 +1079,10 @@ app.post('/api/smart-score-quiz', aiHeavyRateLimit, async (req: Request, res: Re
     const scored = items.map((item) => {
       const rawPoints = Math.max(1, Math.round((item.weight / totalWeight) * 100));
       allocated += rawPoints;
+      const { difficultyTag: _removedTag, ...cleanQuestion } = item.question || {};
       return {
-        ...item.question,
+        ...cleanQuestion,
         points: rawPoints,
-        difficultyTag: item.difficultyTag,
         explanation: item.question.explanation || item.reason || ''
       };
     });
@@ -1110,9 +1110,10 @@ app.post('/api/smart-score-quiz', aiHeavyRateLimit, async (req: Request, res: Re
   };
 
   if (questions.length === 1) {
+    const { difficultyTag: _removedTag, ...singleQuestion } = questions[0] || {};
     return res.json({
       success: true,
-      questions: [{ ...questions[0], points: 100, difficultyTag: 'Mudah' }],
+      questions: [{ ...singleQuestion, points: 100 }],
       totalPoints: 100,
       source: 'AI Assessment',
       summary: 'Kuis dengan 1 butir soal: total skor otomatis bernilai tepat 100 poin.'
@@ -1172,39 +1173,29 @@ Keluarkan HANYA JSON array:
           const item = aiAnalysis.find((a: any) => a.index === idx) || aiAnalysis[idx];
           const diff = String(item?.difficulty || 'Sedang').trim();
           let weight = 2.0;
-          let tag = 'Sedang';
 
           if (/sulit|hots|tinggi|analisis/i.test(diff)) {
             weight = q.type === 'matching' ? 3.8 : 3.0;
-            tag = 'Sulit (HOTS)';
           } else if (/mudah|faktual|dasar|rendah/i.test(diff)) {
             weight = 1.0;
-            tag = 'Mudah';
           } else {
             weight = q.type === 'matching' ? 2.5 : q.type === 'short_answer' ? 2.2 : 1.8;
-            tag = 'Sedang';
           }
 
           return {
             question: q,
             weight,
-            difficultyTag: tag,
-            reason: item?.reason || `Dinilai sebagai soal ${tag} oleh AI.`
+            reason: item?.reason || ''
           };
         });
 
         const scored = allocatePointsStrictly100(weightedItems);
-        const hardCount = scored.filter((q) => q.difficultyTag === 'Sulit (HOTS)').length;
-        const medCount = scored.filter((q) => q.difficultyTag === 'Sedang').length;
-        const easyCount = scored.filter((q) => q.difficultyTag === 'Mudah').length;
-
         return res.json({
           success: true,
           questions: scored,
           totalPoints: 100,
           source: 'Gemini AI Assessment',
-          breakdown: { hardCount, medCount, easyCount },
-          summary: `AI berhasil menganalisis ${questions.length} butir soal berdasarkan tingkat kesulitan (${hardCount} Sulit/HOTS, ${medCount} Sedang, ${easyCount} Mudah). Total seluruh skor tepat 100 poin.`
+          summary: `AI berhasil menganalisis ${questions.length} butir soal. Total seluruh skor tepat 100 poin.`
         });
       }
     } catch (err: any) {
@@ -1215,7 +1206,6 @@ Keluarkan HANYA JSON array:
   // Fallback: Intelligent pedagogical cognitive analysis
   const fallbackWeighted = questions.map((q) => {
     let weight = 1.8;
-    let tag = 'Sedang';
     const text = q.text || '';
     const isHots = /mengapa|analisis|kesimpulan|dampak|hubungan|perbandingan|jelaskan mekanisme|faktor penyebab/i.test(text);
     const isFactual = /siapakah|kapan|di mana|apa nama|sebutkan|siapa/i.test(text) && text.length < 90;
@@ -1223,38 +1213,29 @@ Keluarkan HANYA JSON array:
     if (q.type === 'matching') {
       const pairCount = Array.isArray(q.matchingPairs) ? q.matchingPairs.length : 3;
       weight = 2.6 + Math.min(pairCount * 0.3, 1.2);
-      tag = 'Sulit (HOTS)';
     } else if (isHots || text.length > 130) {
       weight = 2.8;
-      tag = 'Sulit (HOTS)';
     } else if (isFactual) {
       weight = 1.0;
-      tag = 'Mudah';
     } else if (q.type === 'short_answer') {
       weight = 2.0;
-      tag = 'Sedang';
     }
 
     return {
       question: q,
       weight,
-      difficultyTag: tag,
-      reason: `Analisis kognitif mengklasifikasikan butir ini sebagai soal ${tag}.`
+      reason: ''
     };
   });
 
   const scored = allocatePointsStrictly100(fallbackWeighted);
-  const hardCount = scored.filter((q) => q.difficultyTag === 'Sulit (HOTS)').length;
-  const medCount = scored.filter((q) => q.difficultyTag === 'Sedang').length;
-  const easyCount = scored.filter((q) => q.difficultyTag === 'Mudah').length;
 
   return res.json({
     success: true,
     questions: scored,
     totalPoints: 100,
     source: 'Pedagogical Cognitive Engine',
-    breakdown: { hardCount, medCount, easyCount },
-    summary: `Sistem cerdas menganalisis ${questions.length} butir soal berdasarkan tingkat kesulitan (${hardCount} Sulit/HOTS, ${medCount} Sedang, ${easyCount} Mudah). Total seluruh skor tepat 100 poin.`
+    summary: `Sistem cerdas menganalisis ${questions.length} butir soal. Total seluruh skor tepat 100 poin.`
   });
 });
 

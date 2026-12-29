@@ -30,14 +30,10 @@ import { readInitialExamParams } from './utils/examParams.js';
 import {
   saveQuizToFirebase,
   deleteQuizFromFirebase,
-  saveSubmissionToFirebase,
   deleteSubmissionFromFirebase,
   subscribeQuizzesRealtime,
   subscribeSubmissionsRealtime,
   subscribeQuizSessionsRealtime,
-  findQuizSessionByCode,
-  loadQuizById,
-  findQuizByCode,
   saveQuizSessionToFirebase,
   deleteQuizSessionFromFirebase,
   subscribeQuizCategorySettings,
@@ -45,6 +41,7 @@ import {
   updateQuizFieldsInFirebase,
   describeFirestoreReadError
 } from './services/firebaseSync.js';
+import { fetchExamByCode } from './services/examApi.js';
 import { TeacherLiveSessionModal } from './components/TeacherLiveSessionModal.js';
 import { QuizSession } from './types/quiz.js';
 import { ArrowLeft, X } from 'lucide-react';
@@ -117,6 +114,7 @@ export default function App() {
   const [fileUploadOpen, setFileUploadOpen] = useState(false);
 
   const [studentActiveQuiz, setStudentActiveQuiz] = useState<Quiz | null>(null);
+  const [studentExamSession, setStudentExamSession] = useState<QuizSession | null>(null);
   const [studentNotice, setStudentNotice] = useState<string | null>(null);
   const [interactiveSessionQuiz, setInteractiveSessionQuiz] = useState<{
     quiz: Quiz;
@@ -157,33 +155,35 @@ export default function App() {
     return unsubscribe;
   }, []);
 
-  // Portal siswa: resolve kuis dari tautan ?exam=/?code= lewat server (1-2 read),
-  // bukan dari koleksi quizzes yang diunduh penuh.
+  // Portal siswa: resolve kuis dari tautan ?exam=/?code= lewat endpoint server
+  // (/api/exam/quiz). Kunci jawaban tidak pernah dikirim ke browser siswa.
   useEffect(() => {
     if (!isStudentMode || !urlCode || studentActiveQuiz) return;
     let cancelled = false;
 
     (async () => {
       try {
-        const session = await findQuizSessionByCode(urlCode.toUpperCase());
-        const quiz = session
-          ? await loadQuizById(session.quizId)
-          : await findQuizByCode(urlCode.toUpperCase());
+        const result = await fetchExamByCode(urlCode.toUpperCase());
         if (cancelled) return;
+        const quiz = result.quiz;
         // Tautan lama ke kuis arsip harus ditolak, bukan dibuka.
         if (quiz?.isArchived) {
           setStudentNotice(
             'Kuis ini sudah diarsipkan oleh guru, jadi tidak bisa dikerjakan lagi. Minta kode PIN kuis lain kepada guru Anda.'
           );
           setStudentActiveQuiz(null);
+          setStudentExamSession(null);
           return;
         }
         setStudentNotice(null);
+        setSyncError(null);
+        setStudentExamSession(result.session);
         if (quiz) setStudentActiveQuiz(quiz);
-        else setSyncError(null);
       } catch (err) {
-        console.error('[Firebase] Failed to resolve student exam link:', err);
-        if (!cancelled) setSyncError(describeFirestoreReadError(err));
+        console.error('[Exam API] Failed to resolve student exam link:', err);
+        if (!cancelled) {
+          setSyncError(err instanceof Error ? err.message : String(err));
+        }
       }
     })();
 
@@ -254,15 +254,19 @@ export default function App() {
           setSubmissions(syncedSubs);
         });
 
-    // 4. Real-time Firebase Firestore synchronizer for Quiz Sessions
-    const unsubSessions = subscribeQuizSessionsRealtime(
-      (syncedSessions) => {
-        setQuizSessions(syncedSessions);
-      },
-      (err) => {
-        setSyncError(describeFirestoreReadError(err));
-      }
-    );
+    // 4. Real-time Firebase Firestore synchronizer for Quiz Sessions.
+    // Koleksi quiz_sessions hanya bisa dibaca akun guru; siswa membaca sesi lewat
+    // endpoint /api/exam/* (polling di ruang tunggu).
+    const unsubSessions = isStudentMode
+      ? () => {}
+      : subscribeQuizSessionsRealtime(
+          (syncedSessions) => {
+            setQuizSessions(syncedSessions);
+          },
+          (err) => {
+            setSyncError(describeFirestoreReadError(err));
+          }
+        );
 
     return () => {
       unsubQuizzes();
@@ -491,19 +495,14 @@ export default function App() {
     }
   };
 
-  const handleSubmissionComplete = async (submission: StudentSubmission) => {
+  const handleSubmissionComplete = (submission: StudentSubmission) => {
+    // Hasil sudah disimpan ke Firestore oleh server (/api/exam/submit). Di sini
+    // cukup perbarui state dan cache perangkat agar tampilan ikut sinkron.
     setSubmissions((prev) => {
       const updated = [submission, ...prev];
       saveStoredSubmissions(updated);
       return updated;
     });
-
-    // Live push student exam submission to Firebase Firestore in real-time
-    try {
-      await saveSubmissionToFirebase(submission);
-    } catch (err) {
-      console.error('[Firebase] Failed to save submission:', err);
-    }
   };
 
   const handleDeleteSubmission = async (submissionId: string) => {
@@ -582,7 +581,7 @@ export default function App() {
           <StudentQuizRoom
             initialQuiz={studentActiveQuiz}
             availableQuizzes={[]}
-            sessions={quizSessions}
+            sessions={studentExamSession ? [studentExamSession] : []}
             readError={syncError}
             notice={studentNotice}
             onSubmissionComplete={handleSubmissionComplete}
@@ -672,7 +671,7 @@ export default function App() {
           <StudentQuizRoom
             initialQuiz={studentActiveQuiz}
             availableQuizzes={[]}
-            sessions={quizSessions}
+            sessions={studentExamSession ? [studentExamSession] : []}
             readError={syncError}
             notice={studentNotice}
             onSubmissionComplete={handleSubmissionComplete}

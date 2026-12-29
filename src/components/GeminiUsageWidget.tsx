@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { teacherApiFetch } from '../services/apiClient.js';
 import {
   Zap,
   Clock,
@@ -63,7 +64,7 @@ export const GeminiUsageWidget: React.FC<Props> = ({
   const fetchUsage = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/gemini-usage');
+      const res = await teacherApiFetch('/api/gemini-usage');
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const json: GeminiUsageData = await res.json();

@@ -30,6 +30,7 @@ import {
 import { Quiz, Question } from '../types/quiz.js';
 import { generateQuizCode } from '../utils/quizLogic.js';
 import { GeminiUsageWidget } from './GeminiUsageWidget.js';
+import { teacherApiFetch } from '../services/apiClient.js';
 import { Reveal, REVEAL_DURATION, REVEAL_EASE, REVEAL_VIEWPORT } from './Reveal.js';
 
 interface Props {
@@ -114,7 +115,7 @@ export const AiQuizWorkspace: React.FC<Props> = ({
     setIsSmartScoring(true);
     setSmartScoreNote(null);
     try {
-      const res = await fetch('/api/smart-score-quiz', {
+      const res = await teacherApiFetch('/api/smart-score-quiz', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ questions: generatedQuiz.questions })
@@ -164,8 +165,41 @@ export const AiQuizWorkspace: React.FC<Props> = ({
     setFeedbackGiven(null);
     setSavedSuccess(false);
 
+    const buildQuiz = (data: any): Quiz => {
+      const newCode = generateQuizCode(existingCodes);
+      return {
+        id: `quiz-${Date.now()}`,
+        code: newCode,
+        title: data.title || `Kuis ${promptText}`,
+        description: data.description || `Kuis hasil kecerdasan buatan Google AI Studio untuk materi ${promptText}.`,
+        subject: data.subject || promptText,
+        gradeLevel,
+        durationMinutes,
+        passingGrade: 70,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        createdBy: 'Guru Pembuat (AI Assisted)',
+        isActive: true,
+        categories: [data.subject || promptText, 'Kuis AI'],
+        materialContent: data.materialContent,
+        questions: (data.questions || []).map((q: any, idx: number) => ({
+          id: q.id || `q-${idx + 1}`,
+          type: q.type || 'multiple_choice',
+          category: q.category || data.subject || promptText,
+          points: q.points || 20,
+          text: q.text,
+          options: q.options,
+          correctOption: q.correctOption,
+          acceptedAnswers: q.acceptedAnswers,
+          matchingPairs: q.matchingPairs,
+          explanation: q.explanation
+        }))
+      };
+    };
+
     try {
-      // Connect to SSE streaming endpoint on our server.ts
+      // Endpoint SSE butuh header Authorization, jadi dibaca lewat fetch streaming
+      // (EventSource tidak bisa mengirim header).
       const queryParams = new URLSearchParams({
         topic: promptText,
         gradeLevel,
@@ -173,120 +207,71 @@ export const AiQuizWorkspace: React.FC<Props> = ({
         difficulty
       });
 
-      const eventSource = new EventSource(`/api/generate-quiz-stream?${queryParams.toString()}`);
+      try {
+        const res = await teacherApiFetch(`/api/generate-quiz-stream?${queryParams.toString()}`, {
+          headers: { Accept: 'text/event-stream' }
+        });
+        if (!res.ok || !res.body) throw new Error(`Stream gagal [${res.status}]`);
 
-      eventSource.addEventListener('status', (e) => {
-        try {
-          const data = JSON.parse(e.data);
-          setStatusMessage(data.message || 'Sedang memproses...');
-        } catch {
-          // ignore
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let completedData: any = null;
+
+        while (!completedData) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const blocks = buffer.split('\n\n');
+          buffer = blocks.pop() || '';
+          for (const block of blocks) {
+            let eventName = 'message';
+            const dataLines: string[] = [];
+            for (const line of block.split('\n')) {
+              if (line.startsWith('event:')) eventName = line.slice(6).trim();
+              else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+            }
+            if (dataLines.length === 0) continue;
+            let data: any;
+            try {
+              data = JSON.parse(dataLines.join('\n'));
+            } catch {
+              continue;
+            }
+            if (eventName === 'status') {
+              setStatusMessage(data.message || 'Sedang memproses...');
+            } else if (eventName === 'complete') {
+              completedData = data;
+            }
+          }
         }
-      });
 
-      eventSource.addEventListener('complete', (e) => {
-        try {
-          const data = JSON.parse(e.data);
-          const newCode = generateQuizCode(existingCodes);
-          const quiz: Quiz = {
-            id: `quiz-${Date.now()}`,
-            code: newCode,
-            title: data.title || `Kuis ${promptText}`,
-            description: data.description || `Kuis hasil kecerdasan buatan Google AI Studio untuk materi ${promptText}.`,
-            subject: data.subject || promptText,
+        if (!completedData) throw new Error('Stream selesai tanpa data kuis.');
+        setGeneratedQuiz(buildQuiz(completedData));
+        setStatusMessage('Kuis selesai dibuat dengan sempurna!');
+      } catch (streamErr) {
+        console.warn('Stream gagal, memakai endpoint POST:', streamErr);
+        const res = await teacherApiFetch('/api/generate-quiz', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: promptText,
             gradeLevel,
-            durationMinutes,
-            passingGrade: 70,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-            createdBy: 'Guru Pembuat (AI Assisted)',
-            isActive: true,
-            categories: [data.subject || promptText, 'Kuis AI'],
-            materialContent: data.materialContent,
-            questions: (data.questions || []).map((q: any, idx: number) => ({
-              id: q.id || `q-${idx + 1}`,
-              type: q.type || 'multiple_choice',
-              category: q.category || data.subject || promptText,
-              points: q.points || 20,
-              text: q.text,
-              options: q.options,
-              correctOption: q.correctOption,
-              acceptedAnswers: q.acceptedAnswers,
-              matchingPairs: q.matchingPairs,
-              explanation: q.explanation
-            }))
-          };
-
-          setGeneratedQuiz(quiz);
-          setStatusMessage('Kuis selesai dibuat dengan sempurna!');
-          setIsLoading(false);
-          eventSource.close();
-        } catch (err) {
-          console.error('Failed to parse SSE complete:', err);
-          setIsLoading(false);
-          eventSource.close();
-        }
-      });
-
-      eventSource.onerror = async (err) => {
-        console.warn('EventSource error, falling back to POST:', err);
-        eventSource.close();
-
-        // Fallback to direct POST route
-        try {
-          const res = await fetch('/api/generate-quiz', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              topic: promptText,
-              gradeLevel,
-              count: questionCount,
-              difficulty
-            })
-          });
-          const data = await res.json();
-          const newCode = generateQuizCode(existingCodes);
-          const quiz: Quiz = {
-            id: `quiz-${Date.now()}`,
-            code: newCode,
-            title: data.title || `Kuis ${promptText}`,
-            description: data.description || `Kuis online materi ${promptText}.`,
-            subject: data.subject || promptText,
-            gradeLevel,
-            durationMinutes,
-            passingGrade: 70,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-            createdBy: 'Guru Pembuat (AI Assisted)',
-            isActive: true,
-            categories: [data.subject || promptText, 'Kuis AI'],
-            materialContent: data.materialContent,
-            questions: (data.questions || []).map((q: any, idx: number) => ({
-              id: q.id || `q-${idx + 1}`,
-              type: q.type || 'multiple_choice',
-              category: q.category || data.subject || promptText,
-              points: q.points || 20,
-              text: q.text,
-              options: q.options,
-              correctOption: q.correctOption,
-              acceptedAnswers: q.acceptedAnswers,
-              matchingPairs: q.matchingPairs,
-              explanation: q.explanation
-            }))
-          };
-          setGeneratedQuiz(quiz);
-          setStatusMessage('Kuis berhasil dibuat!');
-        } catch (fallbackErr) {
-          console.error('Fallback error:', fallbackErr);
-          setStatusMessage('Gagal membuat kuis. Silakan coba kembali.');
-        } finally {
-          setIsLoading(false);
-        }
-      };
+            count: questionCount,
+            difficulty
+          })
+        });
+        if (!res.ok) throw new Error(`Gagal membuat kuis [${res.status}]`);
+        const data = await res.json();
+        setGeneratedQuiz(buildQuiz(data));
+        setStatusMessage('Kuis berhasil dibuat!');
+      }
     } catch (e) {
       console.error(e);
+      setStatusMessage('Gagal membuat kuis. Silakan coba kembali.');
+    } finally {
       setIsLoading(false);
-      setStatusMessage('Terjadi kesalahan.');
     }
   };
 

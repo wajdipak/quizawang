@@ -39,11 +39,10 @@ import {
   StudentAnswerValue,
   QuestionType
 } from '../types/quiz.js';
-import { calculateQuizScore, formatStudentAnswer, formatTimeRemaining, resolveQuestionAssets } from '../utils/quizLogic.js';
+import { formatStudentAnswer, formatTimeRemaining, resolveQuestionAssets } from '../utils/quizLogic.js';
 import { QuestionAssets } from './QuestionAssets.js';
-import { gradeShortAnswersWithAI, type ShortAnswerVerdict } from '../utils/aiGrading.js';
 import { playSelectSound, playSuccessSound, playTickSound } from '../utils/audio.js';
-import { saveQuizSessionToFirebase } from '../services/firebaseSync.js';
+import { submitExam, joinExamSession } from '../services/examApi.js';
 
 interface Props {
   quiz: Quiz;
@@ -82,6 +81,7 @@ export const StudentExamPortal: React.FC<Props> = ({
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [isGrading, setIsGrading] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [timeSpentSeconds, setTimeSpentSeconds] = useState(0);
 
   // Gambar materi: penampil dengan tombol perbesar / perkecil
@@ -172,18 +172,15 @@ export const StudentExamPortal: React.FC<Props> = ({
     // Proceed to Reading Material session first
     setCurrentSession('material');
 
-    // Track student in session
+    // Track student in session lewat server (Admin SDK). Daftar siswa di ruang
+    // kontrol guru hanya info tambahan; kegagalan tidak menghentikan ujian.
     if (session) {
-      const updatedSession = {
-        ...session,
-        connectedStudents: [
-          ...(session.connectedStudents || []),
-          { name: studentName.trim(), class: studentClass.trim(), nis: studentNis.trim() }
-        ]
-      };
-      saveQuizSessionToFirebase(updatedSession).catch((err) => {
-        // Daftar siswa di ruang kontrol guru hanya info tambahan; jangan ganggu ujian.
-        console.error('[Firebase] Failed to track student in session:', err);
+      joinExamSession(session.code, {
+        name: studentName.trim(),
+        class: studentClass.trim(),
+        nis: studentNis.trim()
+      }).catch((err) => {
+        console.error('[Exam API] Failed to track student in session:', err);
       });
     }
     
@@ -234,67 +231,53 @@ export const StudentExamPortal: React.FC<Props> = ({
     if (submittedRef.current) return;
     submittedRef.current = true;
 
+    setSubmitError(null);
     setShowSubmitModal(false);
     setIsGrading(true);
 
-    // Isian singkat dinilai AI berdasarkan makna jawaban. Bila AI tidak tersedia,
-    // penilaian jatuh kembali ke pencocokan teks seperti sebelumnya.
-    let aiVerdicts: Record<string, ShortAnswerVerdict> = {};
-    try {
-      aiVerdicts = await gradeShortAnswersWithAI(quiz, answers);
-    } catch (err) {
-      console.warn('Penilaian AI isian singkat tidak tersedia, memakai pencocokan teks:', err);
-    }
-
-    const calculation = calculateQuizScore(answers, quiz.questions, quiz.passingGrade, aiVerdicts);
-    setResult(calculation);
-    setIsGrading(false);
-
     const duration = Math.round((Date.now() - startTimeRef.current) / 1000);
-    setTimeSpentSeconds(duration);
 
-    // Build category scores
-    const categoryScores: Record<string, { earned: number; total: number; percentage: number }> = {};
-    Object.entries(calculation.categoryBreakdown).forEach(([cat, val]) => {
-      categoryScores[cat] = {
-        earned: val.earned,
-        total: val.total,
-        percentage: val.percentage
-      };
-    });
-
-    const newSubmission: StudentSubmission = {
-      id: `sub-${Date.now()}`,
-      quizId: quiz.id,
-      quizCode: quiz.code,
-      studentName: studentName.trim(),
-      studentNis: studentNis.trim(),
-      studentClass: studentClass.trim() || 'Kelas Reguler',
-      studentNote: studentNote.trim(),
-      answers,
-      score: calculation.score,
-      earnedPoints: calculation.earnedPoints,
-      totalPoints: calculation.totalPoints,
-      correctCount: calculation.correctCount,
-      totalQuestions: calculation.totalQuestions,
-      isPassed: calculation.isPassed,
-      timeSpentSeconds: Math.max(duration, 10),
-      submittedAt: new Date().toISOString(),
-      categoryScores
-    };
-
-    onSubmissionComplete(newSubmission);
-    setCurrentSession(3);
-
-    // Audio & Confetti on completion
-    if (soundEnabled) playSuccessSound();
-
-    if (calculation.isPassed) {
-      confetti({
-        particleCount: 100,
-        spread: 70,
-        origin: { y: 0.6 }
+    try {
+      // Server menilai jawaban (termasuk isian singkat dengan AI) lalu menyimpan
+      // hasil ke Firestore lewat Admin SDK. Klien hanya menerima hasilnya.
+      const { submission, calculation } = await submitExam({
+        quizId: quiz.id,
+        sessionCode: session?.code || null,
+        answers,
+        studentName: studentName.trim(),
+        studentClass: studentClass.trim() || 'Kelas Reguler',
+        studentNis: studentNis.trim(),
+        studentNote: studentNote.trim(),
+        timeSpentSeconds: Math.max(duration, 10),
+        gameMode: session?.gameMode
       });
+
+      setResult(calculation);
+      setTimeSpentSeconds(submission.timeSpentSeconds);
+      onSubmissionComplete(submission);
+      setCurrentSession(3);
+
+      // Audio & Confetti on completion
+      if (soundEnabled) playSuccessSound();
+
+      if (calculation.isPassed) {
+        confetti({
+          particleCount: 100,
+          spread: 70,
+          origin: { y: 0.6 }
+        });
+      }
+    } catch (err) {
+      console.error('Gagal mengirim jawaban ujian:', err);
+      submittedRef.current = false;
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : 'Jawaban gagal dikirim ke server. Periksa koneksi lalu coba lagi.'
+      );
+      setShowSubmitModal(true);
+    } finally {
+      setIsGrading(false);
     }
   };
 
@@ -1194,6 +1177,16 @@ export const StudentExamPortal: React.FC<Props> = ({
  <p className="text-[11px] text-amber-700 ">
                     Anda disarankan untuk menjawab semua soal agar mendapatkan nilai maksimal.
                   </p>
+                </div>
+              )}
+
+              {submitError && (
+ <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs space-y-1.5">
+                  <div className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-rose-600" />
+                    <span>Jawaban belum terkirim</span>
+                  </div>
+                  <p className="text-[11px]">{submitError}</p>
                 </div>
               )}
 

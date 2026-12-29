@@ -26,6 +26,7 @@ import {
 import { Quiz, Question, QuestionType, MatchingPair, QuizMaterial, QuizImage, QuizAsset } from '../types/quiz.js';
 import { validateQuizData, generateQuizCode, youtubeEmbedUrl } from '../utils/quizLogic.js';
 import { questionRefersToImage } from '../utils/questionImageDetection.js';
+import { teacherApiFetch } from '../services/apiClient.js';
 
 interface Props {
   initialQuiz?: Quiz | null;
@@ -247,7 +248,7 @@ export const QuizEditorModal: React.FC<Props> = ({
     };
 
     try {
-      const res = await fetch('/api/smart-score-quiz', {
+      const res = await teacherApiFetch('/api/smart-score-quiz', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ questions })
@@ -387,7 +388,7 @@ export const QuizEditorModal: React.FC<Props> = ({
         );
 
         try {
-          const res = await fetch('/api/verify-answer-keys', {
+          const res = await teacherApiFetch('/api/verify-answer-keys', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

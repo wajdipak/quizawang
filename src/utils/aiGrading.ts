@@ -1,5 +1,5 @@
 import type { Quiz, StudentAnswerValue } from '../types/quiz.js';
-import { checkShortAnswer } from './quizLogic.js';
+import { teacherApiFetch } from '../services/apiClient.js';
 
 export interface ShortAnswerVerdict {
   isCorrect: boolean;
@@ -10,37 +10,23 @@ export interface ShortAnswerVerdict {
 export const DEFAULT_GRADING_TIMEOUT_MS = 12000;
 
 /**
- * Meminta AI menilai jawaban isian singkat berdasarkan makna, bukan kecocokan karakter.
- * Jawaban yang sudah persis cocok dengan kunci tidak dikirim (dianggap benar tanpa AI).
- * Lempar error bila AI tidak tersedia atau melewati batas waktu, agar pemanggil
- * bisa memakai pencocokan teks biasa tanpa membuat siswa menunggu.
+ * Meminta server menilai jawaban isian singkat dengan AI berdasarkan makna.
+ * Server mengambil kunci jawaban dari dokumen kuis, jadi klien hanya mengirim
+ * id kuis dan jawaban siswa. Lempar error bila AI tidak tersedia atau melewati
+ * batas waktu, agar pemanggil bisa memakai pencocokan teks biasa.
  */
 export async function gradeShortAnswersWithAI(
   quiz: Quiz,
   answers: Record<string, StudentAnswerValue>,
   options: { timeoutMs?: number } = {}
 ): Promise<Record<string, ShortAnswerVerdict>> {
-  const items = quiz.questions
-    .filter((q) => q.type === 'short_answer')
-    .map((q) => {
-      const raw = answers[q.id];
-      const studentAnswer = typeof raw === 'string' ? raw.trim() : '';
-      return { q, studentAnswer };
-    })
-    .filter(
-      ({ q, studentAnswer }) =>
-        studentAnswer.length > 0 &&
-        !checkShortAnswer(studentAnswer, q.acceptedAnswers || [], q.caseSensitive)
-    )
-    .map(({ q, studentAnswer }) => ({
-      questionId: q.id,
-      question: q.text,
-      acceptedAnswers: q.acceptedAnswers || [],
-      studentAnswer,
-      explanation: q.explanation || ''
-    }));
+  const hasShortAnswer = quiz.questions.some((q) => {
+    if (q.type !== 'short_answer') return false;
+    const raw = answers[q.id];
+    return typeof raw === 'string' && raw.trim().length > 0;
+  });
 
-  if (items.length === 0) return {};
+  if (!hasShortAnswer) return {};
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_GRADING_TIMEOUT_MS;
   const controller = new AbortController();
@@ -48,16 +34,11 @@ export async function gradeShortAnswersWithAI(
 
   let res: Response;
   try {
-    res = await fetch('/api/grade-short-answers', {
+    res = await teacherApiFetch('/api/grade-short-answers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
-      body: JSON.stringify({
-        items,
-        subject: quiz.subject,
-        gradeLevel: quiz.gradeLevel,
-        quizTitle: quiz.title
-      })
+      body: JSON.stringify({ quizId: quiz.id, answers })
     });
   } catch (err) {
     if (controller.signal.aborted) {

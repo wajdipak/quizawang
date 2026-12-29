@@ -52,6 +52,7 @@ import {
 import { QuestionAssets } from './QuestionAssets.js';
 import { gradeShortAnswersWithAI, type ShortAnswerVerdict } from '../utils/aiGrading.js';
 import { playSelectSound, playSuccessSound, playTickSound } from '../utils/audio.js';
+import { submitExam } from '../services/examApi.js';
 
 interface Props {
   quiz: Quiz;
@@ -560,43 +561,31 @@ export const InteractiveQuizEngine: React.FC<Props> = ({
 
     setAiVerdicts(verdicts);
 
-    const calculation = calculateQuizScore(
-      finalAnswers,
-      quiz.questions,
-      quiz.passingGrade,
-      verdicts
-    );
+    // Penilaian akhir dan penyimpanan hasil dilakukan server lewat /api/exam/submit.
+    try {
+      const { submission } = await submitExam({
+        quizId: quiz.id,
+        sessionCode: null,
+        answers: finalAnswers,
+        studentName: isTeacherTesting ? 'Guru (Simulasi Uji Soal)' : 'Siswa Interaktif',
+        studentClass: 'Uji Coba Multi-Mode',
+        studentNis: 'SIM-001',
+        studentNote: `Pengerjaan via Mode ${mode}. ${reason || ''}`,
+        timeSpentSeconds: duration,
+        gameMode: mode,
+        violationsCount,
+        isDisqualified
+      });
+      if (onSubmissionSaved) onSubmissionSaved(submission);
+    } catch (err) {
+      console.warn('Gagal mengirim hasil simulasi ke server; skor lokal tetap ditampilkan:', err);
+    }
     setIsFinished(true);
 
     try {
       confetti({ particleCount: 90, spread: 80, origin: { y: 0.5 } });
     } catch (e) {
       // ignore
-    }
-
-    if (onSubmissionSaved) {
-      const submission: StudentSubmission = {
-        id: `sub-engine-${Date.now()}`,
-        quizId: quiz.id,
-        quizCode: quiz.code,
-        studentName: isTeacherTesting ? 'Guru (Simulasi Uji Soal)' : 'Siswa Interaktif',
-        studentClass: 'Uji Coba Multi-Mode',
-        studentNis: 'SIM-001',
-        studentNote: `Pengerjaan via Mode ${mode}. ${reason || ''}`,
-        answers: finalAnswers,
-        score: calculation.score,
-        earnedPoints: calculation.earnedPoints,
-        totalPoints: calculation.totalPoints,
-        correctCount: calculation.correctCount,
-        totalQuestions: calculation.totalQuestions,
-        isPassed: calculation.isPassed,
-        timeSpentSeconds: duration,
-        submittedAt: new Date().toISOString(),
-        gameMode: mode,
-        violationsCount,
-        isDisqualified
-      };
-      onSubmissionSaved(submission);
     }
   };
 

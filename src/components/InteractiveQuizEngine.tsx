@@ -850,7 +850,7 @@ export const InteractiveQuizEngine: React.FC<Props> = ({
 
       {/* FROZEN SCREEN SABOTAGE OVERLAY (Playground Mode) */}
       {isFrozenScreen && (
-        <div className="fixed inset-0 z-50 bg-sky-950/80 backdrop-blur-md flex flex-col items-center justify-center p-4 text-center select-none animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col items-center justify-center p-4 text-center select-none animate-in fade-in">
           <div className="max-w-md w-full p-6 rounded-3xl bg-sky-900/90 border-2 border-cyan-400 text-white shadow-2xl space-y-4">
  <div className="text-5xl animate-bounce"></div>
             <h2 className="text-xl font-black text-cyan-200">
@@ -873,7 +873,7 @@ export const InteractiveQuizEngine: React.FC<Props> = ({
 
       {/* PROCTOR VIOLATION WARNING MODAL (Test Mode) */}
       {showViolationWarningModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
  <div className="max-w-md w-full p-6 rounded-3xl bg-white  border-2 border-rose-500 text-slate-900  shadow-2xl space-y-4">
             <div className="text-center space-y-1">
  <h3 className="text-lg font-black text-rose-600 ">
@@ -900,7 +900,7 @@ export const InteractiveQuizEngine: React.FC<Props> = ({
 
       {/* VAULT HEIST MINI-GAME MODAL (Playground Mode) */}
       {showVaultHeistModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
           <div className="max-w-md w-full p-6 rounded-3xl bg-gradient-to-br from-indigo-950 via-slate-900 to-purple-950 border-2 border-amber-400 text-white shadow-2xl space-y-4 text-center">
  <div className="text-4xl"></div>
             <h3 className="text-lg font-black text-amber-300">

@@ -673,7 +673,7 @@ export const StudentExamPortal: React.FC<Props> = ({
 
         {imageViewer && (
           <div
-            className="fixed inset-0 z-50 bg-slate-900/85 backdrop-blur-sm flex flex-col p-3 sm:p-6"
+            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex flex-col p-3 sm:p-6"
             onClick={() => setImageViewer(null)}
           >
             <div

@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <script>
+      // Apply the saved theme before first paint so the page does not flash.
+      (function () {
+        try {
+          if (localStorage.getItem('awanglong_theme') === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <script>
       (function() {
         // Intercept Vite HMR WebSocket so that sandbox preview proxy drops don't trigger error events
         if (typeof window !== 'undefined' && window.WebSocket) {

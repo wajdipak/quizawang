@@ -3,6 +3,10 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import { getAdminAuth, getAdminFirestore } from './api/_lib/firebaseAdmin.js';
+import { sanitizeQuizForStudent, sanitizeSessionForStudent } from './api/_lib/examSerializer.js';
+import { calculateQuizScore, checkShortAnswer } from './src/utils/quizLogic.js';
+import type { Quiz, QuizSession, StudentAnswerValue, StudentSubmission } from './src/types/quiz.js';
 
 dotenv.config();
 
@@ -28,10 +32,18 @@ const RATE_BUCKETS_MAX_ENTRIES = 5000;
 function createRateLimiter(options: { windowMs: number; max: number; message: string }) {
   const buckets = new Map<string, RateBucket>();
 
+  // Alamat klien yang bisa dipercaya: header x-real-ip dari platform, lalu entri
+  // terakhir x-forwarded-for (yang ditambahkan proxy tepercaya). Entri pertama bisa
+  // dipalsukan klien sehingga tidak dipakai.
   const clientKey = (req: Request) => {
+    const realIp = req.headers['x-real-ip'];
+    if (typeof realIp === 'string' && realIp.trim()) {
+      return realIp.trim();
+    }
     const forwarded = req.headers['x-forwarded-for'];
     if (typeof forwarded === 'string' && forwarded.trim()) {
-      return forwarded.split(',')[0].trim();
+      const parts = forwarded.split(',').map((part) => part.trim()).filter(Boolean);
+      if (parts.length > 0) return parts[parts.length - 1];
     }
     return req.ip || req.socket?.remoteAddress || 'unknown';
   };
@@ -45,12 +57,25 @@ function createRateLimiter(options: { windowMs: number; max: number; message: st
 
   return (req: Request, res: Response, next: NextFunction) => {
     const now = Date.now();
-    if (buckets.size >= RATE_BUCKETS_MAX_ENTRIES) pruneExpired(now);
-
     const key = clientKey(req);
-    const bucket = buckets.get(key);
+    let bucket = buckets.get(key);
 
-    if (!bucket || bucket.resetAt <= now) {
+    if (bucket && bucket.resetAt <= now) {
+      buckets.delete(key);
+      bucket = undefined;
+    }
+
+    if (!bucket) {
+      if (buckets.size >= RATE_BUCKETS_MAX_ENTRIES) {
+        pruneExpired(now);
+        // Map tetap penuh: tolak klien baru agar memori tidak tumbuh tanpa batas.
+        if (buckets.size >= RATE_BUCKETS_MAX_ENTRIES) {
+          const retryAfter = Math.max(1, Math.ceil(options.windowMs / 1000));
+          res.setHeader('Retry-After', String(retryAfter));
+          res.status(429).json({ error: options.message });
+          return;
+        }
+      }
       buckets.set(key, { count: 1, resetAt: now + options.windowMs });
       next();
       return;
@@ -82,6 +107,38 @@ const aiGradingRateLimit = createRateLimiter({
   max: 60,
   message: 'Terlalu banyak permintaan penilaian dari jaringan ini. Tunggu satu menit lalu coba lagi.'
 });
+
+// Endpoint ujian siswa dipanggil tanpa login: satu kelas di balik satu IP bisa
+// memuat kuis, polling sesi, dan mengirim jawaban hampir bersamaan.
+const studentExamRateLimit = createRateLimiter({
+  windowMs: 60_000,
+  max: 240,
+  message: 'Terlalu banyak permintaan ujian dari jaringan ini. Tunggu sebentar lalu coba lagi.'
+});
+
+// ==== Autentikasi guru ====
+// Endpoint guru wajib memakai ID token Firebase akun guru di header Authorization.
+const TEACHER_UID = process.env.TEACHER_UID || 'yQNuogQOmVOrLv6YPkUwaAWIfAn1';
+
+async function requireTeacher(req: Request, res: Response, next: NextFunction) {
+  const header = req.headers.authorization || '';
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  if (!match) {
+    res.status(401).json({ error: 'Autentikasi guru diperlukan.' });
+    return;
+  }
+  try {
+    const decoded = await getAdminAuth().verifyIdToken(match[1].trim());
+    if (decoded.uid !== TEACHER_UID) {
+      res.status(403).json({ error: 'Akun ini tidak punya akses guru.' });
+      return;
+    }
+    next();
+  } catch (err) {
+    console.error('Teacher auth error:', err instanceof Error ? err.message : err);
+    res.status(401).json({ error: 'Token guru tidak valid atau kedaluwarsa.' });
+  }
+}
 
 // Rute ekstraksi menerima berkas (data URL hingga ~3,5 MB dari klien) sehingga butuh
 // batas lebih besar. Parser di bawahnya otomatis melewati body yang sudah dibaca.
@@ -508,7 +565,7 @@ async function determineActiveAI(): Promise<'gemini' | 'ollama' | 'fallback'> {
 }
 
 // SSE Streaming AI Quiz Generator Endpoint
-app.get('/api/generate-quiz-stream', aiHeavyRateLimit, async (req: Request, res: Response) => {
+app.get('/api/generate-quiz-stream', requireTeacher, aiHeavyRateLimit, async (req: Request, res: Response) => {
   const topic = String(req.query.topic || 'Sejarah Awang Long dan Kutai');
   const gradeLevel = String(req.query.gradeLevel || 'SMP');
   const count = clampQuestionCount(req.query.count);
@@ -659,7 +716,7 @@ Contoh skema JSON:
 });
 
 // JSON Post endpoint for direct AI generation
-app.post('/api/generate-quiz', aiHeavyRateLimit, async (req: Request, res: Response) => {
+app.post('/api/generate-quiz', requireTeacher, aiHeavyRateLimit, async (req: Request, res: Response) => {
   const { topic = 'Sejarah Awang Long dan Kutai', gradeLevel = 'SMP', count: rawCount = 5, difficulty = 'Sedang' } = req.body;
   const count = clampQuestionCount(rawCount);
   const activeAI = await determineActiveAI();
@@ -732,7 +789,7 @@ Instruksi Khusus:
 });
 
 // AI Document / File Question Extractor Endpoint
-app.post('/api/extract-quiz-from-file', aiHeavyRateLimit, async (req: Request, res: Response) => {
+app.post('/api/extract-quiz-from-file', requireTeacher, aiHeavyRateLimit, async (req: Request, res: Response) => {
   const {
     base64Data,
     mimeType = 'text/plain',
@@ -931,7 +988,7 @@ Keluarkan HANYA JSON valid tanpa blok markdown tambahan (\`\`\`json):
 });
 
 // Endpoint to monitor AI engine usage, rate limit quota (RPM & RPD), and operational health
-app.get('/api/gemini-usage', async (_req: Request, res: Response) => {
+app.get('/api/gemini-usage', requireTeacher, async (_req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/json');
   try {
     const genAI = getGeminiClient();
@@ -1058,7 +1115,7 @@ app.get('/api/gemini-usage', async (_req: Request, res: Response) => {
 });
 
 // Endpoint: AI Smart Point Allocation across all quiz questions (Total strictly 100 pts)
-app.post('/api/smart-score-quiz', aiHeavyRateLimit, async (req: Request, res: Response) => {
+app.post('/api/smart-score-quiz', requireTeacher, aiHeavyRateLimit, async (req: Request, res: Response) => {
   const { questions = [] } = req.body;
   if (!Array.isArray(questions) || questions.length === 0) {
     return res.status(400).json({ error: 'Tidak ada butir soal yang dikirim untuk penilaian.' });
@@ -1254,7 +1311,7 @@ interface VerifiedAnswerKey {
   suggestedExplanation?: string;
 }
 
-app.post('/api/verify-answer-keys', aiHeavyRateLimit, async (req: Request, res: Response) => {
+app.post('/api/verify-answer-keys', requireTeacher, aiHeavyRateLimit, async (req: Request, res: Response) => {
   const { questions = [], subject = '', gradeLevel = '', quizTitle = '' } = req.body || {};
 
   if (!Array.isArray(questions) || questions.length === 0) {
@@ -1430,33 +1487,51 @@ interface ShortAnswerGradeVerdict {
   reason: string;
 }
 
-app.post('/api/grade-short-answers', aiGradingRateLimit, async (req: Request, res: Response) => {
-  const { items = [], subject = '', gradeLevel = '', quizTitle = '' } = req.body || {};
+interface ShortAnswerGradeResult {
+  verdicts: ShortAnswerGradeVerdict[];
+  source: string;
+}
 
-  if (!Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ error: 'Tidak ada jawaban isian singkat yang dikirim untuk dinilai.' });
-  }
-  if (items.length > 60) {
-    return res.status(400).json({ error: 'Maksimal 60 jawaban per pemeriksaan. Kirim dalam beberapa batch.' });
-  }
+const AI_UNAVAILABLE_MESSAGE =
+  'Mesin AI belum tersedia. Pastikan GEMINI_API_KEY sudah diisi pada environment server (Vercel Environment Variables / .env lokal).';
 
-  const activeAI = await determineActiveAI();
-  if (activeAI === 'fallback') {
-    return res.status(503).json({
-      error:
-        'Mesin AI belum tersedia. Pastikan GEMINI_API_KEY sudah diisi pada environment server (Vercel Environment Variables / .env lokal).'
-    });
-  }
+/**
+ * Nilai jawaban isian singkat sebuah kuis memakai AI. Kunci jawaban diambil dari
+ * dokumen kuis di server, bukan dari klien. Mengembalikan null bila AI tidak tersedia.
+ */
+async function gradeShortAnswersForQuiz(
+  quiz: Quiz,
+  answers: Record<string, StudentAnswerValue>,
+  options: { timeoutMs?: number } = {}
+): Promise<ShortAnswerGradeResult | null> {
+  const safeAnswers = answers && typeof answers === 'object' ? answers : {};
+  const items = (Array.isArray(quiz.questions) ? quiz.questions : [])
+    .filter((q) => q.type === 'short_answer')
+    .map((q) => ({
+      questionId: q.id,
+      question: String(q.text || '').slice(0, 400),
+      acceptedAnswers: (Array.isArray(q.acceptedAnswers) ? q.acceptedAnswers : [])
+        .map((a) => String(a || '').trim())
+        .filter((a) => a.length > 0)
+        .slice(0, 8),
+      studentAnswer: String((safeAnswers as any)[q.id] ?? '').trim().slice(0, 400),
+      explanation: String(q.explanation || '').slice(0, 300)
+    }))
+    .filter((item) => item.studentAnswer.length > 0)
+    .slice(0, 60);
 
-  const payload = items.map((item: any, index: number) => ({
+  if (items.length === 0) return { verdicts: [], source: 'none' };
+
+  const subject = quiz.subject || '';
+  const gradeLevel = quiz.gradeLevel || '';
+  const quizTitle = quiz.title || '';
+
+  const payload = items.map((item, index) => ({
     index,
-    question: String(item?.question || '').slice(0, 400),
-    acceptedAnswers: (Array.isArray(item?.acceptedAnswers) ? item.acceptedAnswers : [])
-      .map((a: any) => String(a || '').trim())
-      .filter((a: string) => a.length > 0)
-      .slice(0, 8),
-    studentAnswer: String(item?.studentAnswer || '').slice(0, 400),
-    explanation: String(item?.explanation || '').slice(0, 300)
+    question: item.question,
+    acceptedAnswers: item.acceptedAnswers,
+    studentAnswer: item.studentAnswer,
+    explanation: item.explanation
   }));
 
   const prompt = `Anda adalah guru penilai asesmen pendidikan yang adil dan teliti.
@@ -1477,75 +1552,346 @@ Keluarkan HANYA JSON array valid (tanpa markdown) berisi satu objek per jawaban,
   { "index": 0, "isCorrect": true, "confidence": "tinggi" | "sedang" | "rendah", "reason": "alasan singkat" }
 ]`;
 
+  // Batas waktu sisi server mencakup pemilihan mesin AI dan percobaan ulang
+  // multi-model, jadi penilaian tidak bisa menggantung melewati batas ini.
+  const timeoutMs = options.timeoutMs ?? 20000;
+  let timeoutHandle: NodeJS.Timeout | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutHandle = setTimeout(() => reject(new Error('Waktu penilaian AI isian singkat habis')), timeoutMs);
+  });
+
+  let activeAI: 'gemini' | 'ollama' | 'fallback';
+  let responseText: string;
   try {
-    // Batas waktu sisi server: klien sudah punya batas sendiri, tetapi percobaan
-    // ulang multi-model tidak boleh menggantung lebih dari ini.
-    let timeoutHandle: NodeJS.Timeout | undefined;
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutHandle = setTimeout(() => reject(new Error('Waktu penilaian AI isian singkat habis')), 20000);
+    activeAI = await Promise.race([determineActiveAI(), timeoutPromise]);
+    if (activeAI === 'fallback') return null;
+
+    responseText = await Promise.race([
+      activeAI === 'ollama'
+        ? callOllama(prompt)
+        : generateGeminiWithRetry(
+            getGeminiClient()!,
+            {
+              contents: prompt,
+              config: { responseMimeType: 'application/json' },
+              action: 'grade-short-answers'
+            },
+            ['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest']
+          ),
+      timeoutPromise
+    ]);
+  } finally {
+    if (timeoutHandle) clearTimeout(timeoutHandle);
+  }
+
+  const cleaned = responseText
+    .trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```$/i, '')
+    .trim();
+  const parsed = JSON.parse(cleaned);
+  const rawResults: any[] = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.results) ? parsed.results : [];
+
+  const verdicts: ShortAnswerGradeVerdict[] = [];
+
+  for (const raw of rawResults) {
+    const index = Number(raw?.index);
+    if (!Number.isInteger(index) || index < 0 || index >= items.length) continue;
+
+    const isCorrect = raw?.isCorrect === true || String(raw?.isCorrect).toLowerCase() === 'true';
+    const confidence = ['tinggi', 'sedang', 'rendah'].includes(raw?.confidence) ? raw.confidence : 'sedang';
+
+    verdicts.push({
+      questionId: items[index].questionId,
+      isCorrect,
+      confidence,
+      reason: String(raw?.reason || '').trim().slice(0, 300) || (isCorrect ? 'Makna jawaban setara dengan kunci.' : 'Jawaban belum sesuai dengan kunci.')
     });
+  }
 
-    let responseText: string;
-    try {
-      responseText = await Promise.race([
-        activeAI === 'ollama'
-          ? callOllama(prompt)
-          : generateGeminiWithRetry(
-              getGeminiClient()!,
-              {
-                contents: prompt,
-                config: { responseMimeType: 'application/json' },
-                action: 'grade-short-answers'
-              },
-              ['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest']
-            ),
-        timeoutPromise
-      ]);
-    } finally {
-      if (timeoutHandle) clearTimeout(timeoutHandle);
+  return {
+    verdicts,
+    source: activeAI === 'ollama' ? 'Ollama AI' : 'Gemini AI'
+  };
+}
+
+app.post('/api/grade-short-answers', requireTeacher, aiGradingRateLimit, async (req: Request, res: Response) => {
+  const { quizId, answers } = req.body || {};
+
+  if (!quizId || typeof quizId !== 'string') {
+    return res.status(400).json({ error: 'ID kuis wajib dikirim untuk penilaian.' });
+  }
+  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) {
+    return res.status(400).json({ error: 'Jawaban siswa tidak valid.' });
+  }
+
+  try {
+    const snap = await getAdminFirestore().collection('quizzes').doc(quizId.trim()).get();
+    if (!snap.exists) {
+      return res.status(404).json({ error: 'Kuis tidak ditemukan.' });
     }
+    const quiz = { ...(snap.data() as Quiz), id: snap.id };
+    const result = await gradeShortAnswersForQuiz(quiz, answers as Record<string, StudentAnswerValue>);
 
-    const cleaned = responseText
-      .trim()
-      .replace(/^```json\s*/i, '')
-      .replace(/^```\s*/i, '')
-      .replace(/```$/i, '')
-      .trim();
-    const parsed = JSON.parse(cleaned);
-    const rawResults: any[] = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.results) ? parsed.results : [];
-
-    const verdicts: ShortAnswerGradeVerdict[] = [];
-
-    for (const raw of rawResults) {
-      const index = Number(raw?.index);
-      if (!Number.isInteger(index) || index < 0 || index >= payload.length) continue;
-
-      const item: any = payload[index];
-      const isCorrect = raw?.isCorrect === true || String(raw?.isCorrect).toLowerCase() === 'true';
-      const confidence = ['tinggi', 'sedang', 'rendah'].includes(raw?.confidence) ? raw.confidence : 'sedang';
-
-      verdicts.push({
-        questionId: String(items[index]?.questionId || ''),
-        isCorrect,
-        confidence,
-        reason: String(raw?.reason || '').trim().slice(0, 300) || (isCorrect ? 'Makna jawaban setara dengan kunci.' : 'Jawaban belum sesuai dengan kunci.')
-      });
+    if (!result) {
+      return res.status(503).json({ error: AI_UNAVAILABLE_MESSAGE });
     }
-
-    if (verdicts.length === 0) {
+    if (result.verdicts.length === 0 && result.source !== 'none') {
       return res.status(502).json({ error: 'AI tidak mengembalikan hasil penilaian yang valid. Coba lagi.' });
     }
 
     return res.json({
       success: true,
-      source: activeAI === 'ollama' ? 'Ollama AI' : 'Gemini AI',
-      verdicts
+      source: result.source,
+      verdicts: result.verdicts
     });
   } catch (err: any) {
     console.error('AI error in grade-short-answers:', err?.message || err);
     return res.status(502).json({
       error: 'Gagal menilai jawaban isian singkat dengan AI. Periksa koneksi/kuota AI lalu coba lagi.'
     });
+  }
+});
+
+// ==== Endpoint ujian siswa (tanpa login) ====
+// Kuis dikirim tanpa kunci jawaban. Penilaian dan penyimpanan hasil dilakukan di
+// server lewat Firebase Admin, jadi siswa tidak bisa menulis nilai ke Firestore.
+
+app.get('/api/exam/quiz', studentExamRateLimit, async (req: Request, res: Response) => {
+  const code = String(req.query.code || '').trim();
+  const quizIdParam = String(req.query.quizId || '').trim();
+  if (!code && !quizIdParam) {
+    return res.status(400).json({ error: 'Kode atau ID kuis wajib diisi.' });
+  }
+
+  try {
+    const db = getAdminFirestore();
+    let session: QuizSession | null = null;
+
+    if (code) {
+      const sessionSnap = await db.collection('quiz_sessions').where('code', '==', code).limit(1).get();
+      if (!sessionSnap.empty) {
+        session = { ...(sessionSnap.docs[0].data() as QuizSession), id: sessionSnap.docs[0].id };
+      }
+    }
+
+    let quizId = quizIdParam || session?.quizId || '';
+    if (!quizId && code) {
+      const mapSnap = await db.collection('quiz_codes').doc(code.toUpperCase()).get();
+      if (mapSnap.exists) {
+        quizId = String((mapSnap.data() as any)?.quizId || '');
+      }
+    }
+    if (!quizId && code) {
+      const quizSnap = await db.collection('quizzes').where('code', '==', code).limit(1).get();
+      if (!quizSnap.empty) quizId = quizSnap.docs[0].id;
+    }
+    if (!quizId) {
+      return res.status(404).json({ error: 'Kuis tidak ditemukan.' });
+    }
+
+    const quizSnap = await db.collection('quizzes').doc(quizId).get();
+    if (!quizSnap.exists) {
+      return res.status(404).json({ error: 'Kuis tidak ditemukan.' });
+    }
+
+    const quiz = sanitizeQuizForStudent({ ...(quizSnap.data() as Quiz), id: quizSnap.id });
+    return res.json({ quiz, session: sanitizeSessionForStudent(session) });
+  } catch (err: any) {
+    console.error('Error in /api/exam/quiz:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal memuat kuis. Coba lagi.' });
+  }
+});
+
+app.get('/api/exam/session', studentExamRateLimit, async (req: Request, res: Response) => {
+  const code = String(req.query.code || '').trim();
+  if (!code) {
+    return res.status(400).json({ error: 'Kode sesi wajib diisi.' });
+  }
+
+  try {
+    const snap = await getAdminFirestore()
+      .collection('quiz_sessions')
+      .where('code', '==', code)
+      .limit(1)
+      .get();
+    const session: QuizSession | null = snap.empty
+      ? null
+      : { ...(snap.docs[0].data() as QuizSession), id: snap.docs[0].id };
+    return res.json({ session: sanitizeSessionForStudent(session) });
+  } catch (err: any) {
+    console.error('Error in /api/exam/session:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal memuat sesi ujian. Coba lagi.' });
+  }
+});
+
+app.post('/api/exam/session/join', studentExamRateLimit, async (req: Request, res: Response) => {
+  const { code: rawCode, name: rawName, class: rawClass, nis: rawNis } = req.body || {};
+  const code = String(rawCode || '').trim();
+  const name = String(rawName || '').trim().slice(0, 128);
+  const studentClass = String(rawClass || '').trim().slice(0, 128);
+  const nis = String(rawNis || '').trim().slice(0, 64);
+
+  if (!code || !name || !studentClass) {
+    return res.status(400).json({ error: 'Kode sesi, nama, dan kelas wajib diisi.' });
+  }
+
+  try {
+    const db = getAdminFirestore();
+    const snap = await db.collection('quiz_sessions').where('code', '==', code).limit(1).get();
+    if (snap.empty) {
+      return res.json({ session: null });
+    }
+
+    const doc = snap.docs[0];
+    const data = doc.data() as QuizSession;
+    const current = Array.isArray(data.connectedStudents) ? data.connectedStudents : [];
+    const alreadyJoined = current.some(
+      (s) => s.name === name && s.class === studentClass && (s.nis || '') === nis
+    );
+    let connectedStudents = current;
+    if (!alreadyJoined && current.length < 300) {
+      connectedStudents = [...current, { name, class: studentClass, nis }];
+      await doc.ref.update({ connectedStudents });
+    }
+
+    const session = { ...data, id: doc.id, connectedStudents };
+    return res.json({ session: sanitizeSessionForStudent(session) });
+  } catch (err: any) {
+    console.error('Error in /api/exam/session/join:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal mendaftarkan siswa ke sesi ujian. Coba lagi.' });
+  }
+});
+
+// Penilaian AI saat kirim ujian dibatasi ketat (5 detik, jauh di bawah batas
+// waktu serverless). Bila lewat batas, jawaban isian singkat dinilai dengan kunci
+// lalu hasil tetap disimpan.
+const SUBMIT_AI_GRADE_TIMEOUT_MS = 5000;
+
+app.post('/api/exam/submit', studentExamRateLimit, async (req: Request, res: Response) => {
+  const body = req.body || {};
+  const quizId = String(body.quizId || '').trim();
+  const sessionCode = String(body.sessionCode || '').trim().slice(0, 32);
+  const studentName = String(body.studentName || '').trim().slice(0, 128);
+  const studentClass = String(body.studentClass || '').trim().slice(0, 128);
+  const studentNis = String(body.studentNis || '').trim().slice(0, 64);
+  const studentNote = String(body.studentNote || '').trim().slice(0, 500);
+  const gameMode = typeof body.gameMode === 'string' ? body.gameMode.slice(0, 32) : '';
+  const timeSpentSeconds = Math.max(0, Math.round(Number(body.timeSpentSeconds) || 0));
+  const violationsCount = Math.max(0, Math.round(Number(body.violationsCount) || 0));
+  const isDisqualified = body.isDisqualified === true;
+
+  if (!quizId) {
+    return res.status(400).json({ error: 'ID kuis wajib diisi.' });
+  }
+  if (!studentName || !studentClass) {
+    return res.status(400).json({ error: 'Nama dan kelas siswa wajib diisi.' });
+  }
+  if (!body.answers || typeof body.answers !== 'object' || Array.isArray(body.answers)) {
+    return res.status(400).json({ error: 'Jawaban siswa tidak valid.' });
+  }
+
+  try {
+    const db = getAdminFirestore();
+    const quizSnap = await db.collection('quizzes').doc(quizId).get();
+    if (!quizSnap.exists) {
+      return res.status(404).json({ error: 'Kuis tidak ditemukan.' });
+    }
+    const quiz = { ...(quizSnap.data() as Quiz), id: quizSnap.id };
+    if ((quiz as any).isArchived === true) {
+      return res.status(403).json({ error: 'Kuis sudah diarsipkan dan tidak menerima jawaban.' });
+    }
+
+    const questions = Array.isArray(quiz.questions) ? quiz.questions : [];
+    const questionIds = new Set(questions.map((q) => q.id));
+    const safeAnswers: Record<string, StudentAnswerValue> = {};
+    for (const [questionId, rawValue] of Object.entries(body.answers as Record<string, unknown>)) {
+      if (!questionIds.has(questionId)) continue;
+      if (typeof rawValue === 'number') {
+        safeAnswers[questionId] = rawValue;
+      } else if (typeof rawValue === 'string') {
+        safeAnswers[questionId] = rawValue.slice(0, 1000);
+      } else if (rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue)) {
+        const pairs: Record<string, string> = {};
+        for (const [leftId, right] of Object.entries(rawValue as Record<string, unknown>)) {
+          pairs[String(leftId).slice(0, 128)] = String(right ?? '').slice(0, 500);
+        }
+        safeAnswers[questionId] = pairs;
+      }
+    }
+
+    // AI menilai isian singkat dengan kunci asli dari server. Bila AI gagal atau tidak
+    // tersedia, jawaban tetap dinilai dengan pencocokan kunci biasa.
+    const verdicts: Record<string, { isCorrect: boolean; reason?: string }> = {};
+    try {
+      const aiResult = await gradeShortAnswersForQuiz(quiz, safeAnswers, {
+        timeoutMs: SUBMIT_AI_GRADE_TIMEOUT_MS
+      });
+      if (aiResult) {
+        for (const v of aiResult.verdicts) {
+          verdicts[v.questionId] = { isCorrect: v.isCorrect, reason: v.reason };
+        }
+      }
+    } catch (gradeErr: any) {
+      console.error('AI grading failed in /api/exam/submit; memakai pencocokan kunci:', gradeErr?.message || gradeErr);
+    }
+    for (const q of questions) {
+      if (q.type !== 'short_answer' || verdicts[q.id]) continue;
+      verdicts[q.id] = {
+        isCorrect: checkShortAnswer(
+          String((safeAnswers as any)[q.id] ?? ''),
+          Array.isArray(q.acceptedAnswers) ? q.acceptedAnswers : [],
+          q.caseSensitive === true
+        ),
+        reason: 'Dinilai dengan pencocokan kunci jawaban.'
+      };
+    }
+
+    const calculation = calculateQuizScore(
+      safeAnswers,
+      questions,
+      typeof quiz.passingGrade === 'number' ? quiz.passingGrade : 70,
+      verdicts
+    );
+
+    const submissionId = `sub-${globalThis.crypto.randomUUID()}`;
+    const submission: StudentSubmission = {
+      id: submissionId,
+      quizId: quiz.id,
+      quizCode: quiz.code || sessionCode || '',
+      studentName,
+      studentClass,
+      studentNis: studentNis || undefined,
+      studentNote: studentNote || undefined,
+      answers: safeAnswers,
+      score: calculation.score,
+      earnedPoints: calculation.earnedPoints,
+      totalPoints: calculation.totalPoints,
+      correctCount: calculation.correctCount,
+      totalQuestions: calculation.totalQuestions,
+      isPassed: calculation.isPassed,
+      timeSpentSeconds,
+      submittedAt: new Date().toISOString(),
+      gameMode: gameMode || undefined,
+      violationsCount,
+      isDisqualified,
+      categoryScores: Object.fromEntries(
+        Object.entries(calculation.categoryBreakdown || {}).map(([category, value]) => [
+          category,
+          { earned: value.earned, total: value.total, percentage: value.percentage }
+        ])
+      )
+    };
+    // Buang field undefined agar dokumen hanya berisi data JSON biasa.
+    const storedSubmission: StudentSubmission = JSON.parse(JSON.stringify(submission));
+
+    await db.collection('submissions').doc(submissionId).set(storedSubmission);
+
+    return res.json({ submission: storedSubmission, calculation });
+  } catch (err: any) {
+    console.error('Error in /api/exam/submit:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal mengirim jawaban ujian. Coba lagi.' });
   }
 });
 

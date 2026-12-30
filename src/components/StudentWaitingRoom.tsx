@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Quiz, QuizSession, StudentSubmission } from '../types/quiz.js';
 import { StudentExamPortal } from './StudentExamPortal.js';
+import { fetchExamSession } from '../services/examApi.js';
 
 interface Props {
   quiz: Quiz;
@@ -45,6 +46,34 @@ export const StudentWaitingRoom: React.FC<Props> = ({
       setSession(found);
     }
   }, [sessions, initialSession.id, initialSession.code]);
+
+  // Mode siswa mandiri: status mulai ujian diambil dari server secara berkala
+  // karena siswa tidak berlangganan koleksi quiz_sessions di Firestore.
+  useEffect(() => {
+    if (!isStandaloneExam) return;
+    let cancelled = false;
+
+    const poll = async () => {
+      try {
+        const latest = await fetchExamSession(initialSession.code);
+        if (!cancelled && latest) {
+          setSession((prev) => ({ ...prev, ...latest }));
+        }
+      } catch (err) {
+        console.warn('[Exam API] Gagal memeriksa status sesi ujian:', err);
+      }
+    };
+
+    void poll();
+    const interval = setInterval(() => {
+      void poll();
+    }, 3000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [isStandaloneExam, initialSession.code]);
 
   // Check scheduled start time countdown if set
   useEffect(() => {

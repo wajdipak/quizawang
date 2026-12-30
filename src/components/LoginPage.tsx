@@ -95,9 +95,9 @@ export function LoginPage() {
           {/* Login panel */}
           <section className="px-4 sm:px-8 py-8 sm:py-12 bg-[var(--paper-2)]">
             <div className="nb-card overflow-hidden">
-              <div className="border-b-2 border-[var(--line)] bg-[var(--signal)] px-4 py-3 flex items-baseline justify-between gap-3">
+              <div className="border-b-2 border-[var(--line)] bg-[var(--signal)] px-4 py-3 flex items-baseline justify-between gap-3 text-[var(--on-accent)]">
                 <h2 className="text-2xl leading-none">Masuk</h2>
-                <span className="poster-label text-[var(--ink-soft)]">01 / Akun</span>
+                <span className="poster-label opacity-75">01 / Akun</span>
               </div>
 
               <div className="p-4 sm:p-6">

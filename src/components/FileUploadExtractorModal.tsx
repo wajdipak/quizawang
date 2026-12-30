@@ -18,6 +18,7 @@ import { Quiz, Question, QuestionType } from '../types/quiz.js';
 import { generateQuizCode } from '../utils/quizLogic.js';
 import { questionRefersToImage } from '../utils/questionImageDetection.js';
 import { GeminiUsageWidget } from './GeminiUsageWidget.js';
+import { teacherApiFetch } from '../services/apiClient.js';
 
 type QuestionTypeValue = 'multiple_choice' | 'short_answer' | 'matching';
 
@@ -372,7 +373,7 @@ LATIHAN SOAL EVALUASI:
     );
 
     try {
-      const response = await fetch('/api/extract-quiz-from-file', {
+      const response = await teacherApiFetch('/api/extract-quiz-from-file', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

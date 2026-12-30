@@ -47,6 +47,225 @@ html.dark {
   --danger-ink: #ffa08b;
   --line: #f5f3ee;
   --hard-shadow: #f5f3ee;
+
+  /* Tailwind utilities read these variables, so the palette inverts with
+     the theme: light surfaces become dark, dark ink becomes light, and
+     accent 600/700 shades get lighter so the inverted "white" text (dark
+     ink) stays readable on coloured buttons. */
+  --color-slate-50: #232323;
+  --color-slate-100: #2d2d2d;
+  --color-slate-200: #f5f3ee;
+  --color-slate-300: #f5f3ee;
+  --color-slate-400: #b0aa9f;
+  --color-slate-500: #b0aa9f;
+  --color-slate-600: #f5f3ee;
+  --color-slate-700: #f5f3ee;
+  --color-slate-800: #f5f3ee;
+  --color-slate-900: #f5f3ee;
+  --color-slate-950: #f5f3ee;
+
+  --color-gray-50: #232323;
+  --color-gray-100: #2d2d2d;
+  --color-gray-200: #f5f3ee;
+  --color-gray-300: #f5f3ee;
+  --color-gray-400: #b0aa9f;
+  --color-gray-500: #b0aa9f;
+  --color-gray-600: #f5f3ee;
+  --color-gray-700: #f5f3ee;
+  --color-gray-800: #f5f3ee;
+  --color-gray-900: #f5f3ee;
+  --color-gray-950: #f5f3ee;
+
+  --color-zinc-50: #232323;
+  --color-zinc-100: #2d2d2d;
+  --color-zinc-200: #f5f3ee;
+  --color-zinc-300: #f5f3ee;
+  --color-zinc-400: #b0aa9f;
+  --color-zinc-500: #b0aa9f;
+  --color-zinc-600: #f5f3ee;
+  --color-zinc-700: #f5f3ee;
+  --color-zinc-800: #f5f3ee;
+  --color-zinc-900: #f5f3ee;
+  --color-zinc-950: #f5f3ee;
+
+  --color-stone-50: #232323;
+  --color-stone-100: #2d2d2d;
+  --color-stone-200: #f5f3ee;
+  --color-stone-300: #f5f3ee;
+  --color-stone-400: #b0aa9f;
+  --color-stone-500: #b0aa9f;
+  --color-stone-600: #f5f3ee;
+  --color-stone-700: #f5f3ee;
+  --color-stone-800: #f5f3ee;
+  --color-stone-900: #f5f3ee;
+  --color-stone-950: #f5f3ee;
+
+  --color-teal-50: #12302e;
+  --color-teal-100: #12302e;
+  --color-teal-200: #2a5a56;
+  --color-teal-300: #2ec4b6;
+  --color-teal-400: #2ec4b6;
+  --color-teal-500: #2ec4b6;
+  --color-teal-600: #17a398;
+  --color-teal-700: #21b3a8;
+  --color-teal-800: #e3f6f5;
+  --color-teal-900: #e3f6f5;
+  --color-teal-950: #e3f6f5;
+
+  --color-emerald-50: #12302e;
+  --color-emerald-100: #12302e;
+  --color-emerald-200: #2a5a56;
+  --color-emerald-300: #2ec4b6;
+  --color-emerald-400: #2ec4b6;
+  --color-emerald-500: #2ec4b6;
+  --color-emerald-600: #17a398;
+  --color-emerald-700: #21b3a8;
+  --color-emerald-800: #e3f6f5;
+  --color-emerald-900: #e3f6f5;
+  --color-emerald-950: #e3f6f5;
+
+  --color-cyan-50: #12302e;
+  --color-cyan-100: #12302e;
+  --color-cyan-200: #2a5a56;
+  --color-cyan-300: #2ec4b6;
+  --color-cyan-400: #2ec4b6;
+  --color-cyan-500: #2ec4b6;
+  --color-cyan-600: #17a398;
+  --color-cyan-700: #21b3a8;
+  --color-cyan-800: #e3f6f5;
+  --color-cyan-900: #e3f6f5;
+  --color-cyan-950: #e3f6f5;
+
+  --color-sky-50: #12302e;
+  --color-sky-100: #12302e;
+  --color-sky-200: #2a5a56;
+  --color-sky-300: #2ec4b6;
+  --color-sky-400: #2ec4b6;
+  --color-sky-500: #2ec4b6;
+  --color-sky-600: #17a398;
+  --color-sky-700: #21b3a8;
+  --color-sky-800: #e3f6f5;
+  --color-sky-900: #e3f6f5;
+  --color-sky-950: #e3f6f5;
+
+  --color-blue-50: #12302e;
+  --color-blue-100: #12302e;
+  --color-blue-200: #2a5a56;
+  --color-blue-300: #2ec4b6;
+  --color-blue-400: #2ec4b6;
+  --color-blue-500: #2ec4b6;
+  --color-blue-600: #17a398;
+  --color-blue-700: #21b3a8;
+  --color-blue-800: #e3f6f5;
+  --color-blue-900: #e3f6f5;
+  --color-blue-950: #e3f6f5;
+
+  --color-indigo-50: #2a2038;
+  --color-indigo-100: #2a2038;
+  --color-indigo-200: #4a3a68;
+  --color-indigo-300: #9b6ef3;
+  --color-indigo-400: #9b6ef3;
+  --color-indigo-500: #9b6ef3;
+  --color-indigo-600: #a982ff;
+  --color-indigo-700: #bfa4ff;
+  --color-indigo-800: #f0e6ff;
+  --color-indigo-900: #f0e6ff;
+  --color-indigo-950: #f0e6ff;
+
+  --color-violet-50: #2a2038;
+  --color-violet-100: #2a2038;
+  --color-violet-200: #4a3a68;
+  --color-violet-300: #9b6ef3;
+  --color-violet-400: #9b6ef3;
+  --color-violet-500: #9b6ef3;
+  --color-violet-600: #a982ff;
+  --color-violet-700: #bfa4ff;
+  --color-violet-800: #f0e6ff;
+  --color-violet-900: #f0e6ff;
+  --color-violet-950: #f0e6ff;
+
+  --color-purple-50: #2a2038;
+  --color-purple-100: #2a2038;
+  --color-purple-200: #4a3a68;
+  --color-purple-300: #9b6ef3;
+  --color-purple-400: #9b6ef3;
+  --color-purple-500: #9b6ef3;
+  --color-purple-600: #a982ff;
+  --color-purple-700: #bfa4ff;
+  --color-purple-800: #f0e6ff;
+  --color-purple-900: #f0e6ff;
+  --color-purple-950: #f0e6ff;
+
+  --color-amber-50: #2a2708;
+  --color-amber-100: #2a2708;
+  --color-amber-200: #ffd23f;
+  --color-amber-300: #ffd23f;
+  --color-amber-400: #ffd23f;
+  --color-amber-500: #ffd23f;
+  --color-amber-600: #ffd23f;
+  --color-amber-700: #ffd23f;
+  --color-amber-800: #ffd23f;
+  --color-amber-900: #ffd23f;
+  --color-amber-950: #ffd23f;
+
+  --color-yellow-50: #2a2708;
+  --color-yellow-100: #2a2708;
+  --color-yellow-200: #ffd23f;
+  --color-yellow-300: #ffd23f;
+  --color-yellow-400: #ffd23f;
+  --color-yellow-500: #ffd23f;
+  --color-yellow-600: #ffd23f;
+  --color-yellow-700: #ffd23f;
+  --color-yellow-800: #ffd23f;
+  --color-yellow-900: #ffd23f;
+  --color-yellow-950: #ffd23f;
+
+  --color-orange-50: #2c1512;
+  --color-orange-100: #2c1512;
+  --color-orange-200: #ff8225;
+  --color-orange-300: #ff8225;
+  --color-orange-400: #ff8225;
+  --color-orange-500: #ff8225;
+  --color-orange-600: #ff8225;
+  --color-orange-700: #ff8225;
+  --color-orange-800: #ff8225;
+  --color-orange-900: #ff8225;
+  --color-orange-950: #ff8225;
+
+  --color-rose-50: #2c1512;
+  --color-rose-100: #2c1512;
+  --color-rose-200: #6b2b28;
+  --color-rose-300: #ff6b6b;
+  --color-rose-400: #ff6b6b;
+  --color-rose-500: #ff6b6b;
+  --color-rose-600: #ff6b6b;
+  --color-rose-700: #ff9a9a;
+  --color-rose-800: #ffe8e5;
+  --color-rose-900: #ffe8e5;
+  --color-rose-950: #ffe8e5;
+
+  --color-red-50: #2c1512;
+  --color-red-100: #2c1512;
+  --color-red-200: #6b2b28;
+  --color-red-300: #ff6b6b;
+  --color-red-400: #ff6b6b;
+  --color-red-500: #ff6b6b;
+  --color-red-600: #ff6b6b;
+  --color-red-700: #ff9a9a;
+  --color-red-800: #ffe8e5;
+  --color-red-900: #ffe8e5;
+  --color-red-950: #ffe8e5;
+
+  --color-pink-50: #33161f;
+  --color-pink-100: #33161f;
+  --color-pink-200: #6b2a44;
+  --color-pink-300: #ff70a6;
+  --color-pink-400: #ff70a6;
+  --color-pink-500: #ff70a6;
+  --color-pink-600: #ff70a6;
+  --color-pink-700: #ffa3c6;
+  --color-pink-800: #ffe3ec;
+  --color-pink-900: #ffe3ec;
 }
 
 @theme {
@@ -82,7 +301,8 @@ html.dark {
   --drop-shadow-2xl: none;
 
   --color-white: var(--white);
-  --color-black: var(--ink);
+  /* True black for overlays and video letterboxes; never follows --ink. */
+  --color-black: #000000;
 
   /* Teal family: accent teal with mint tints. */
   --color-teal-50: #e3f6f5;
@@ -402,11 +622,17 @@ html.dark {
 }
 
 @layer utilities {
-  /* Gradients are flattened to a calm signal-yellow accent. */
+  /* Gradients are flattened to a calm signal-yellow accent. The block and
+     its text stay on dark ink in both themes so light text utilities never
+     drop contrast on the yellow accent. */
   [class*="bg-gradient-"] {
     background-image: none !important;
     background-color: var(--signal) !important;
-    color: #111111 !important;
+    color: var(--on-accent) !important;
+  }
+
+  [class*="bg-gradient-"] :where(span, p, h1, h2, h3, h4, h5, h6, label, strong, small) {
+    color: var(--on-accent) !important;
   }
 
   /* Old pastel page wrappers go back to the warm canvas. */

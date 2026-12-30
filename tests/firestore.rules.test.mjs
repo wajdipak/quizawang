@@ -8,9 +8,9 @@
  *
  * Yang dijaga:
  * - akun guru boleh menyimpan/menghapus kuis dan membaca/mengubah hasil siswa;
- * - siswa tanpa login boleh membaca kuis dan mengirim lembar jawabannya;
- * - siswa tidak boleh mengubah/menghapus kuis, hasil siswa, atau sesi ujian;
- * - siswa tidak boleh membaca hasil siswa lain.
+ * - siswa tanpa login tidak membaca atau menulis Firestore langsung (lewat /api/exam/*);
+ * - siswa tidak boleh membaca kuis, peta kode, sesi, atau hasil siswa;
+ * - siswa tidak boleh mengirim lembar jawaban atau mendaftar sesi langsung.
  */
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -131,24 +131,24 @@ describe('akun guru', () => {
 });
 
 describe('siswa tanpa login', () => {
-  test('boleh membaca kuis untuk ujian', async () => {
-    await assertSucceeds(getDoc(doc(studentDb, 'quizzes/quiz-1')));
+  test('tidak boleh membaca kuis langsung (lewat server)', async () => {
+    await assertFails(getDoc(doc(studentDb, 'quizzes/quiz-1')));
   });
 
   test('tidak boleh melihat daftar kuis lengkap (berisi kunci jawaban)', async () => {
     await assertFails(getDocs(collection(studentDb, 'quizzes')));
   });
 
-  test('boleh mencari id kuis lewat kode kuis', async () => {
-    await assertSucceeds(getDoc(doc(studentDb, 'quiz_codes/AWG123')));
+  test('tidak boleh membaca peta kode kuis lewat dokumen', async () => {
+    await assertFails(getDoc(doc(studentDb, 'quiz_codes/AWG123')));
   });
 
   test('tidak boleh melihat daftar peta kode kuis', async () => {
     await assertFails(getDocs(collection(studentDb, 'quiz_codes')));
   });
 
-  test('boleh mengirim lembar jawaban', async () => {
-    await assertSucceeds(
+  test('tidak boleh mengirim lembar jawaban langsung (lewat server)', async () => {
+    await assertFails(
       setDoc(doc(studentDb, 'submissions/sub-siswa'), {
         ...SUBMISSION,
         id: 'sub-siswa',
@@ -185,12 +185,20 @@ describe('siswa tanpa login', () => {
     await assertFails(deleteDoc(doc(studentDb, 'submissions/sub-1')));
   });
 
-  test('boleh mendaftar ke sesi ujian', async () => {
-    await assertSucceeds(
+  test('tidak boleh mendaftar ke sesi ujian langsung (lewat server)', async () => {
+    await assertFails(
       updateDoc(doc(studentDb, 'quiz_sessions/sess-1'), {
         connectedStudents: [{ name: 'Siswa Uji', class: '8A', nis: '' }]
       })
     );
+  });
+
+  test('tidak boleh membaca satu sesi ujian', async () => {
+    await assertFails(getDoc(doc(studentDb, 'quiz_sessions/sess-1')));
+  });
+
+  test('tidak boleh melihat daftar sesi ujian', async () => {
+    await assertFails(getDocs(collection(studentDb, 'quiz_sessions')));
   });
 
   test('tidak boleh mengubah status mulai ujian', async () => {

@@ -204,27 +204,27 @@ export const AccessibilityFloatingWidget: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsDark(false)}
-                  className={`flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                  className={`flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-semibold border-2 transition-all cursor-pointer ${
                     !isDark
-                      ? 'bg-amber-50 border-amber-300 text-amber-900 shadow-xs ring-1 ring-amber-400/50'
-                      : 'bg-slate-50  border-slate-200  text-slate-600  hover:bg-slate-100 '
+                      ? 'bg-[var(--signal)] border-[var(--line)] text-[var(--on-accent)] shadow-xs ring-2 ring-[var(--line)]'
+                      : 'bg-[var(--paper-2)] border-[var(--line)] text-[var(--ink)] hover:bg-[var(--paper-3)]'
                   }`}
                 >
-                  <Sun className={`w-4 h-4 ${!isDark ? 'text-amber-600 animate-spin-slow' : 'text-slate-400'}`} />
+                  <Sun className={`w-4 h-4 ${!isDark ? 'text-[var(--on-accent)] animate-spin-slow' : 'text-[var(--ink-soft)]'}`} />
                   <span>Mode Terang</span>
-                  <Check className={`w-3.5 h-3.5 text-amber-600 ${!isDark ? 'opacity-100' : 'opacity-0'}`} />
+                  <Check className={`w-3.5 h-3.5 text-[var(--on-accent)] ${!isDark ? 'opacity-100' : 'opacity-0'}`} />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setIsDark(true)}
-                  className={`flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                  className={`flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-semibold border-2 transition-all cursor-pointer ${
                     isDark
-                      ? 'bg-[var(--ink)] border-[var(--line)] text-[var(--paper)] ring-2 ring-[var(--paper)]'
-                      : 'bg-slate-50  border-slate-200  text-slate-600  hover:bg-slate-100 '
+                      ? 'bg-[var(--ink)] border-[var(--line)] text-[var(--paper)] ring-2 ring-[var(--line)]'
+                      : 'bg-[var(--paper-2)] border-[var(--line)] text-[var(--ink)] hover:bg-[var(--paper-3)]'
                   }`}
                 >
-                  <Moon className={`w-4 h-4 ${isDark ? 'text-[var(--paper)]' : 'text-slate-400'}`} />
+                  <Moon className={`w-4 h-4 ${isDark ? 'text-[var(--paper)]' : 'text-[var(--ink-soft)]'}`} />
                   <span>Mode Gelap</span>
                   <Check className={`w-3.5 h-3.5 text-[var(--paper)] ${isDark ? 'opacity-100' : 'opacity-0'}`} />
                 </button>
